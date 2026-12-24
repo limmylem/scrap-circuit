@@ -115,7 +115,7 @@ Game (Windows, Mac)  <-- WebSocket / UDP -->  Race server (Node, runs app/sim)
 - **Keeping prices sane:** listing fees, repairs, entry fees and tool costs remove money; the server tracks how much enters and leaves each day.
 - **No pay-to-win.** If anything is ever sold for real money, it is cosmetic.
 
-## Stage 4: a bigger, livelier island (version 0.7)
+## Stage 4: a bigger, livelier island (version 0.8)
 
 - Real art pass on the chosen theme: shopfronts, props, street clutter, animated water, characters.
 - Four new areas: harbour, quarry, frozen lake, abandoned speedway.
