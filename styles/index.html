@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ten looks for one kart</title>
+<meta name="claude:search" content="An interactive 3D art style picker for the go-kart racing game Scrap Circuit. The same go-kart drives down the same night street in ten graphics styles: photoreal, arcade gloss, comic ink, low-poly, voxel, pixel art, 90s console, clay stop-motion, neon wireframe and painted. Drag to turn the kart and compare the styles.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Bowlby;src:url(vendor/bowlby.woff2)}@font-face{font-family:Archivo;src:url(vendor/archivo.woff2);font-weight:100 900}
+:root{color-scheme:dark}*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#171b3a;color:#eef0ff;font:17px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Bowlby,Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+.stage{position:relative;height:min(72vh,820px);min-height:380px;background:#0b0e24}#view{width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}#view:active{cursor:grabbing}
+.stage h1{position:absolute;left:24px;top:20px;font-size:20px;pointer-events:none;text-shadow:0 1px 8px #000}.stage p{position:absolute;right:24px;top:18px;margin:0;font-size:15px;pointer-events:none;text-shadow:0 1px 6px #000}
+.nav{position:absolute;inset:auto 16px 16px;display:flex;justify-content:space-between;pointer-events:none}button{pointer-events:auto;font:600 16px Archivo,sans-serif;min-height:46px;padding:0 20px;border:0;border-radius:6px;background:#ff4f7b;color:#fff;cursor:pointer}button:hover{filter:brightness(1.1)}:focus-visible{outline:3px solid #5fe0c5;outline-offset:3px}
+.info{max-width:1240px;margin:0 auto;padding:26px 24px 34px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr);gap:14px 48px}
+#name{font-size:clamp(32px,4.4vw,50px)}#say{font-size:20px;margin:12px 0 0;max-width:34ch}dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:10px 20px;align-content:start}dt{color:#a2a9d4}dd{margin:0}
+#all{background:#0f1229;padding:34px 24px 48px}#all>div{max-width:1240px;margin:0 auto}#all h2{font-size:28px;margin-bottom:18px}.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.grid a{color:inherit;text-decoration:none;font-weight:650;font-size:16px;display:block}.grid img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;margin-bottom:7px;outline:3px solid transparent;outline-offset:2px}.grid a:hover img{outline-color:#5fe0c5}.grid a[aria-current=true] img{outline-color:#ff4f7b}
+@media(max-width:860px){.info{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stage{height:56vh}.stage p{top:46px;left:24px;right:auto}}
+</style>
+</head>
+<body>
+<main>
+<div class="stage"><canvas id="view" aria-label="3D go-kart, drag to turn it"></canvas><h1>Ten looks for one kart</h1><p>Drag to turn the kart</p><div class="nav"><button id="prev">Previous</button><button id="next">Next</button></div></div>
+<section class="info" aria-live="polite"><div><h2 id="name"></h2><p id="say"></p></div><dl><dt>Similar to</dt><dd id="like"></dd><dt>Good for you</dt><dd id="good"></dd><dt>The catch</dt><dd id="cost"></dd></dl></section>
+<section id="all"><div><h2>All ten side by side</h2><div class="grid">
+<a href="#photoreal"><img src="stills/photoreal.jpg" alt="">1. Photoreal</a><a href="#arcade"><img src="stills/arcade.jpg" alt="">2. Arcade gloss</a><a href="#comic"><img src="stills/comic.jpg" alt="">3. Comic ink</a><a href="#lowpoly"><img src="stills/lowpoly.jpg" alt="">4. Crisp low-poly</a><a href="#voxel"><img src="stills/voxel.jpg" alt="">5. Voxel blocks</a><a href="#pixel"><img src="stills/pixel.jpg" alt="">6. Pixel art</a><a href="#retro"><img src="stills/retro.jpg" alt="">7. 90s console</a><a href="#clay"><img src="stills/clay.jpg" alt="">8. Clay stop-motion</a><a href="#neon"><img src="stills/neon.jpg" alt="">9. Neon wireframe</a><a href="#painted"><img src="stills/painted.jpg" alt="">10. Painted</a>
+</div></div></section>
+</main>
+<script type="module" src="lab.js"></script>
+</body>
+</html>

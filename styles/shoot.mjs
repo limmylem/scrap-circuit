@@ -1,0 +1,8 @@
+// Saves a still of every style. Run from the repo root: node styles/shoot.mjs <folder> [style numbers...]
+import { createRequire } from 'node:module'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const { chromium } = createRequire('/')('playwright'), root = path.resolve('styles'), out = process.argv[2], only = process.argv.slice(3).map(Number); fs.mkdirSync(out, { recursive: true });
+const mime = { '.js': 'text/javascript', '.html': 'text/html', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' }, srv = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0]); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': mime[path.extname(f)] || 'text/plain' }); fs.createReadStream(f).pipe(r); }).listen(0);
+const b = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 1200, height: 1250 } }), errs = new Set(); p.on('pageerror', e => errs.add(e.stack.slice(0, 400))); p.on('console', m => { if (m.type() === 'error' || /shader/i.test(m.text())) errs.add(m.text().slice(0, 700)); });
+await p.goto(`http://localhost:${srv.address().port}/index.html#shoot`); await p.waitForFunction(() => window.lab, null, { timeout: 40000 }).catch(() => {}); await p.evaluate(() => document.fonts.load('190px Bowlby')); await p.evaluate(() => lab.shoot(1)).catch(e => errs.add(e.message));
+for (const i of only.length ? only : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) { const [id, d] = await p.evaluate(i => { lab.shoot(i); return [lab.id(i), lab.shoot(i)]; }, i); fs.writeFileSync(`${out}/${id}.png`, Buffer.from(d.split(',')[1], 'base64')); }
+console.log('errors', [...errs]); await b.close(); srv.close();
