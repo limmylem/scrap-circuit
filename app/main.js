@@ -7,12 +7,14 @@ import { EVENTS, TIERS, rivals, makeRace, bump } from './sim/race.js';
 import { makeWorld, collide } from './world.js';
 import { buildKart, poseKart, freeKart } from './kartmesh.js';
 import { makeGarage } from './garage.js';
+import { loadKits } from './kit.js';
+import { makePost, studioLight } from './render.js';
 import * as snd from './sound.js';
 const $ = id => document.getElementById(id), money = n => '$' + Math.round(n).toLocaleString('en-US'), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // ---- Save game ----
-const KEY = 'scrap-circuit-v1', FRESH = () => ({ v: 1, cash: 300, stock: { steel: 20, alloy: 0, exotic: 0 }, tools: [], built: { ...STARTER }, draft: null, prints: [], health: 1, best: {}, look: 'scrapyard', sound: true, manual: false, quality: 'high', intro: false });
-const load = raw => { const s = { ...FRESH(), ...raw }; s.built = cleanDesign(s.built); s.prints = (Array.isArray(s.prints) ? s.prints : []).map(cleanDesign); s.stock = { steel: 0, alloy: 0, exotic: 0, ...s.stock }; s.tools = s.tools.filter(t => SHOP.some(x => x.id === t)); if (!THEMES[s.look]) s.look = 'scrapyard'; if (!Number.isFinite(s.cash)) s.cash = 300; return s; };
+const KEY = 'scrap-circuit-v1', FRESH = () => ({ v: 1, cash: 300, stock: { steel: 20, alloy: 0, exotic: 0 }, tools: [], built: { ...STARTER }, draft: null, prints: [], health: 1, best: {}, look: 'midnight', sound: true, manual: false, quality: 'high', intro: false });
+const load = raw => { const s = { ...FRESH(), ...raw }; s.built = cleanDesign(s.built); s.prints = (Array.isArray(s.prints) ? s.prints : []).map(cleanDesign); s.stock = { steel: 0, alloy: 0, exotic: 0, ...s.stock }; s.tools = s.tools.filter(t => SHOP.some(x => x.id === t)); if (!THEMES[s.look]) s.look = 'midnight'; if (!Number.isFinite(s.cash)) s.cash = 300; return s; };
 let save; try { save = load(JSON.parse(localStorage.getItem(KEY)) || {}); } catch { save = FRESH(); }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* storage blocked: play on without saving */ } };
 let toastT; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2400); };
@@ -21,6 +23,9 @@ let toastT; const toast = m => { $('toast').textContent = m; $('toast').classLis
 let gl; try { gl = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); } catch { $('loading').textContent = 'This game needs WebGL. Turn on hardware acceleration and reload.'; throw new Error('no webgl'); }
 gl.shadowMap.enabled = true; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05;
 const cam = new T.PerspectiveCamera(62, 1, .1, 9000), island = new T.Scene(), shop = new T.Scene();
+await loadKits().catch(e => { $('loading').textContent = 'Could not load the 3D models. Check your connection and reload.'; throw e; });
+const shopSky = new T.HemisphereLight('#fff6e4', '#6b5a48', 1.3);
+const post = makePost(gl), env = studioLight(gl), calm = studioLight(gl, true), draw = (s, c) => { if (save.quality === 'high') window.lastDraw = post(s, c, THEMES[save.look]); else { gl.setRenderTarget(null); gl.render(s, c); } }; island.environment = shop.environment = env; shop.environmentIntensity = .7;
 const ter = makeTerrain(), world = makeWorld(island, ter);
 const lights = [-1, 1].map(s => { const l = new T.SpotLight('#fff2d0', 0, 70, .5, .6, 1.2); island.add(l, l.target); return l; });
 
@@ -31,12 +36,12 @@ const wall = new T.MeshStandardMaterial({ roughness: .95 }), floor = new T.MeshS
   b(wood, [-3.4, 1, -5.2], [4.6, .12, 1.1]); for (const x of [-5.5, -1.3]) b(wood, [x, .5, -5.2], [.14, 1, .9]); b(pop, [-4.4, 1.32, -5.2], [.9, .5, .5]); b(pop, [-2.4, 1.22, -5.1], [.5, .3, .6]);
   const tyre = new T.TorusGeometry(.36, .15, 10, 22).rotateX(Math.PI / 2); for (const [x, z, n] of [[3.4, -4.9, 5], [4.5, -4.8, 3], [-6.4, -4.6, 4]]) for (let i = 0; i < n; i++) b(rubber, [x + (i % 2) * .05, .15 + i * .28, z], [1, 1, 1], tyre);
   b(pop, [2, 3.6, -5.82], [3.2, 1.4, .06]); for (let i = 0; i < 9; i++) b(rubber, [-5.4 + i * .5, 2.6 + (i % 3) * .1, -5.8], [.09, .7 - (i % 4) * .12, .05]); b(pop, [6.2, 1, -5], [1.3, 2, .8]); for (let i = 0; i < 4; i++) b(rubber, [6.2, .4 + i * .42, -4.58], [1, .04, .03]);
-  shop.add(new T.HemisphereLight('#fff6e4', '#6b5a48', 1.5)); const k = new T.SpotLight('#fff0d4', 160, 30, .7, .6, 1.8); k.position.set(4, 7, 5); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); k.shadow.bias = -.0005; k.shadow.normalBias = .03; shop.add(k, k.target); const f = new T.DirectionalLight('#dbe9ff', .9); f.position.set(-5, 5, 6); shop.add(f); }
-const table = new T.Group(); shop.add(table);
+  shop.add(shopSky); const k = new T.SpotLight('#fff0d4', 160, 30, .7, .6, 1.8); k.position.set(4, 7, 5); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); k.shadow.bias = -.0005; k.shadow.normalBias = .03; shop.add(k, k.target); const f = new T.DirectionalLight('#dbe9ff', .9); f.position.set(-5, 5, 6); shop.add(f); }
+const table = new T.Group(); island.traverse(o => { if (o.material?.isMeshStandardMaterial && !o.material.envMap) o.material.envMap = calm; }); shop.add(table);
 
 function setLook(id) {
-  save.look = id; const t = THEMES[id]; world.theme(t); document.documentElement.dataset.look = id; for (const [k, v] of Object.entries(t.ui)) document.documentElement.style.setProperty('--' + k, v);
-  wall.color.set(t.walls[2]); floor.color.set(t.land.city).multiplyScalar(.8); pop.color.set(t.ui.accent); shop.background = new T.Color(t.ui.panel); for (const l of lights) l.intensity = id === 'midnight' ? 55 : 0;
+  save.look = id; const t = THEMES[id]; world.theme(t); island.environmentIntensity = t.env; document.documentElement.dataset.look = id; for (const [k, v] of Object.entries(t.ui)) document.documentElement.style.setProperty('--' + k, v);
+  wall.color.set(t.walls[2]); floor.color.set(t.land.city).multiplyScalar(.8); pop.color.set(t.ui.accent); shop.background = new T.Color(t.ui.panel); shopSky.intensity = t.night ? .45 : 1.3; wall.color.multiplyScalar(t.night ? .5 : 1); island.traverse(o => { if (o.material?.envMap === calm) o.material.envMapIntensity = t.night ? .8 : .25; }); for (const l of lights) l.intensity = id === 'midnight' ? 55 : 0;
   for (const b of document.querySelectorAll('[data-look].look')) b.setAttribute('aria-pressed', b.dataset.look === id); persist();
 }
 const lookButtons = () => Object.entries(THEMES).map(([id, t]) => `<button class="look" data-look="${id}" aria-pressed="${id === save.look}"><i style="background:linear-gradient(${t.sky[0]},${t.sky[1]} 60%,${t.land.city} 60%,${t.road})"></i><b>${t.name}</b><span>${t.blurb}</span></button>`).join('');
@@ -50,7 +55,7 @@ const snapCam = () => { cp.set(me.x - Math.sin(me.heading) * 6, me.y + 3, me.z -
 function fitKart() { spec = buildSpec(save.built); if (mesh) freeKart(mesh); mesh = buildKart(spec); island.add(mesh); snd.setEngine(spec); }
 function setTraffic() { // locals cruising the ring road and downtown
   clearOthers(); traffic = [['ring', 1], ['city', 1], ['ring', 0]].map(([road, tier], i) => { const ev = { ...EVENTS.find(e => e.road === road), laps: 1e6 }, r = makeRace(ter, ev, tier, rivals(ev.id, tier, i + 2).slice(0, 2)); r.countdown = 0; r.racers.forEach((x, k) => { x.skill *= .6; x.lane = -2.6; x.prog = 40 + i * 330 + k * 60; r.reset(x); }); return r; });
-  others = traffic.flatMap(r => r.racers); for (const o of others) { o.mesh = buildKart(o.spec); island.add(o.mesh); }
+  others = traffic.flatMap(r => r.racers); for (const o of others) { o.mesh = buildKart(o.spec, { lite: true }); island.add(o.mesh); }
 }
 function clearOthers() { for (const o of others) freeKart(o.mesh); others = []; traffic = []; }
 
@@ -95,7 +100,7 @@ function startRace(id, tier) {
   const ev = EVENTS.find(e => e.id === id); save.health = me.health; if (save.health <= .02) { toast('Your engine is dead. Repair it in the garage first.'); return; }
   clearOthers(); mode = 'drive'; show('hud'); fitKart();
   const foe = rivals(id, tier, 1 + (Math.random() * 30 | 0)); race = makeRace(ter, ev, tier, [...foe, { name: 'You', spec, me: true, lane: 0, skill: 1 }]);
-  race.me = race.racers[4]; me = race.me.s; me.health = save.health; others = race.racers.filter(r => !r.me); for (const o of others) { o.mesh = buildKart(o.spec); island.add(o.mesh); } deadTold = false; snapCam(); $('view').focus();
+  race.me = race.racers[4]; me = race.me.s; me.health = save.health; others = race.racers.filter(r => !r.me); for (const o of others) { o.mesh = buildKart(o.spec, { lite: true }); island.add(o.mesh); } deadTold = false; snapCam(); $('view').focus();
 }
 function endRace(dnf) {
   const ord = race.order(), place = dnf ? 5 : race.me.place, pay = dnf ? 0 : TIERS[race.tier].pay[place - 1], id = race.event.id + race.tier, r = race; save.health = me.health; save.cash += pay;
@@ -114,9 +119,9 @@ $('fresh').onclick = e => { if (e.target.dataset.sure) { const { look, sound, qu
 $('menuBtn').onclick = pauseMenu;
 
 // ---- Dust ----
-const DN = 160, dust = new T.InstancedMesh(new T.IcosahedronGeometry(.5, 0), new T.MeshStandardMaterial({ roughness: 1, transparent: true, opacity: .55 }), DN), puffs = Array.from({ length: DN }, () => ({ life: 0 })); dust.frustumCulled = false; island.add(dust); let pi = 0; const M4 = new T.Matrix4(), DC = new T.Color();
+const DN = 160, softDot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(.5, 'rgba(255,255,255,.55)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })(), dust = new T.InstancedMesh(new T.PlaneGeometry(1.5, 1.5), new T.MeshBasicMaterial({ map: softDot, transparent: true, opacity: .42, depthWrite: false }), DN), puffs = Array.from({ length: DN }, () => ({ life: 0 })); dust.frustumCulled = false; island.add(dust); let pi = 0; const M4 = new T.Matrix4(), DC = new T.Color();
 for (let i = 0; i < DN; i++) { dust.setColorAt(i, DC); M4.makeScale(0, 0, 0); dust.setMatrixAt(i, M4); }
-const puff = (x, y, z, c, s) => { const p = puffs[pi]; Object.assign(p, { x, y, z, life: 1, s, vx: (Math.random() - .5) * 1.4, vz: (Math.random() - .5) * 1.4 }); dust.setColorAt(pi, DC.set(c)); dust.instanceColor.needsUpdate = true; pi = (pi + 1) % DN; };
+const puff = (x, y, z, c, s) => { const p = puffs[pi]; Object.assign(p, { x, y, z, life: 1, s, vx: (Math.random() - .5) * 1.4, vz: (Math.random() - .5) * 1.4 }); dust.setColorAt(pi, DC.set(c).multiplyScalar(THEMES[save.look].night ? .3 : .8)); dust.instanceColor.needsUpdate = true; pi = (pi + 1) % DN; };
 function dustFor(s, sp, dt) { if (s.air) return; const f = ter.surface(s.x, s.z), t = THEMES[save.look], amt = f === 'road' ? (s.slide > .35 ? s.slide * 16 : 0) : Math.min(1, Math.abs(s.u) / 12) * 14 + s.slide * 12; if (Math.random() < amt * dt) { const sd = Math.random() < .5 ? -1 : 1, c = Math.cos(s.heading), n = Math.sin(s.heading), z = -sp.b, x = sd * sp.track / 2; puff(s.x + c * x + n * z, s.y + .15, s.z - n * x + c * z, f === 'road' ? '#d9d9d9' : f === 'grass' ? t.land.plains : f === 'dirt' ? t.dirt : t.land.desert, f === 'road' ? .4 : .55); }
   if ((s.health < .3 || s.temp > 118) && Math.random() < 14 * dt) puff(s.x - Math.sin(s.heading) * sp.b, s.y + .7, s.z - Math.cos(s.heading) * sp.b, s.health < .3 ? '#3a3a3c' : '#eeeeee', .8); }
 
@@ -155,7 +160,7 @@ function frame(now) {
   if (mode === 'garage') {
     const L = preview?.s.L || 1.4, a = clock * .22 + .6, narrow = innerWidth <= 940, d = 1.9 + L * 1.05 + (narrow ? .6 : 0); cam.position.set(Math.sin(a) * d, 1.55, Math.cos(a) * d); cam.fov = 48; cam.lookAt(0, .38, 0);
     if (narrow) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (innerWidth <= 600 ? .37 : .33), innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, -(Math.min(400, Math.max(330, innerWidth * .3)) - 330) / 2 - 20, innerHeight * .04, innerWidth, innerHeight); cam.updateProjectionMatrix();
-    rev = Math.max(0, rev - dt); if (preview) { const e = preview.s.eng, up = clamp(rev, 0, 1), r = e.idle + (e.redline - e.idle) * up; if (rev > 0) snd.engineSound(r, up, 0); else snd.quiet(); preview.m.userData.eng.position.x = rev > 0 ? Math.sin(clock * 90) * .004 * (e.vib + .1) : 0; } gl.render(shop, cam); return;
+    rev = Math.max(0, rev - dt); if (preview) { const e = preview.s.eng, up = clamp(rev, 0, 1), r = e.idle + (e.redline - e.idle) * up; if (rev > 0) snd.engineSound(r, up, 0); else snd.quiet(); preview.m.userData.eng.position.x = rev > 0 ? Math.sin(clock * 90) * .004 * (e.vib + .1) : 0; } draw(shop, cam); return;
   }
   cam.clearViewOffset();
   if (!paused) {
@@ -168,17 +173,17 @@ function frame(now) {
       for (const j of world.junk) { if (j.back) { if (clock > j.back) { j.back = 0; j.g.visible = true; } continue; } if (Math.abs(j.x - me.x) < 60) j.g.rotation.y = clock; if (!race && Math.hypot(j.x - me.x, j.z - me.z) < 2.2) { save.stock[j.kind] += j.kg; j.back = clock + 240; j.g.visible = false; toast(`+${j.kg} kg ${j.kind === 'exotic' ? 'exotics' : j.kind}`); snd.blip(740, .1); persist(); } }
       if (race?.me.done) { if ((doneT += dt) > 2) { doneT = 0; endRace(); } } else doneT = 0; hud(dt);
     }
-    for (let i = 0; i < DN; i++) { const p = puffs[i]; if (p.life <= 0) continue; p.life -= dt * 1.3; p.x += p.vx * dt; p.z += p.vz * dt; p.y += dt * .9; const s = Math.max(0, p.s * (1.2 - p.life) * 1.3 * Math.min(1, p.life * 3)); M4.makeScale(s, s, s).setPosition(p.x, p.y, p.z); dust.setMatrixAt(i, M4); dust.instanceMatrix.needsUpdate = true; }
+    for (let i = 0; i < DN; i++) { const p = puffs[i]; if (p.life <= 0) continue; p.life -= dt * 1.3; p.x += p.vx * dt; p.z += p.vz * dt; p.y += dt * .9; const s = Math.max(0, p.s * (1.2 - p.life) * 1.3 * Math.min(1, p.life * 3)); M4.makeRotationFromQuaternion(cam.quaternion).scale(tmp.set(s, s, s)).setPosition(p.x, p.y, p.z); dust.setMatrixAt(i, M4); dust.instanceMatrix.needsUpdate = true; }
   }
   if (mode === 'title') { const a = clock * .035 + 2.4, x = Math.sin(a) * 250, z = Math.cos(a) * 250; cam.position.set(x, 62, z); cam.fov = 55; cam.lookAt(-x * .35, 22, -z * .35); world.follow(tmp.set(0, 8, 0)); if (mesh) mesh.visible = false; }
   else {
     const sn = Math.sin(me.heading), cs = Math.cos(me.heading), sp = Math.abs(me.u), back = 4.3 + spec.L * .6 + sp * .025; shake = Math.max(0, shake - dt * 1.2);
     if (camMode === 2) { cam.position.set(me.x + sn * .15, me.y + 1.15 + spec.design.ride, me.z + cs * .15); look.set(me.x + sn * 12, me.y + .7 + mesh.rotation.x * -12, me.z + cs * 12); }
-    else { const b = camMode ? back * 1.7 : back; tmp.set(me.x - sn * b, me.y + (camMode ? 3.6 : 2.05), me.z - cs * b); tmp.y = Math.max(tmp.y, ter.height(tmp.x, tmp.z) + .8); cp.lerp(tmp, 1 - Math.exp(-dt * 9)); if (cp.distanceTo(tmp) > 14) cp.copy(tmp); cam.position.copy(cp); look.set(me.x + sn * 2.5, me.y + 1, me.z + cs * 2.5); }
+    else { const b = camMode ? back * 1.7 : back * .86; tmp.set(me.x - sn * b, me.y + (camMode ? 3.6 : 1.85), me.z - cs * b); tmp.y = Math.max(tmp.y, ter.height(tmp.x, tmp.z) + .8); cp.lerp(tmp, 1 - Math.exp(-dt * 9)); if (cp.distanceTo(tmp) > 14) cp.copy(tmp); cam.position.copy(cp); look.set(me.x + sn * 2.5, me.y + 1, me.z + cs * 2.5); }
     if (!paused) cam.position.y += (Math.random() - .5) * (shake * .4 + (ter.surface(me.x, me.z) === 'road' ? 0 : sp * .0006)); cam.fov = 62 + Math.min(20, sp * .32); cam.lookAt(look); world.follow(tmp.set(me.x, me.y, me.z));
     lights.forEach((l, i) => { const o = i ? .3 : -.3; l.position.set(me.x + cs * o + sn * 1.1, me.y + .7, me.z - sn * o + cs * 1.1); l.target.position.set(me.x + cs * o * 3 + sn * 16, me.y, me.z - sn * o * 3 + cs * 16); });
   }
-  cam.updateProjectionMatrix(); gl.render(island, cam);
+  cam.updateProjectionMatrix(); world.lod(cam.position); draw(island, cam);
 }
 const up = new T.Vector3(), fw = new T.Vector3(), rt = new T.Vector3(), basis = new T.Matrix4(), want = new T.Quaternion();
 function poseGround(m, s, sp, dt) { // tilt the kart to the slope under it

@@ -69,7 +69,7 @@ export const STARTER = {
   block: 'iron', internals: 'cast', valves: 2, cam: 226, throttle: 28, runner: 420, exhLen: 800, exhDia: 32, boost: 0, turbo: .3, lambda: .9, advance: 20,
   fuel: 'petrol', gears: 3, first: 2.6, top: 1, final: 3.6, diff: .5, radiator: .12, drive: 'rwd', frame: 'steel', wheelbase: 1.3, track: 1.15,
   tube: 32, enginePos: .75, ride: .13, spring: .5, brakes: .35, wingF: 0, wingR: 0, tyre: 'street', tyreRF: .16, tyreRR: .19, tyreWF: 130, tyreWR: 170,
-  body: 'bare', paint: '#d8452b', trim: '#f4e6c8', rims: '#d9d2bf', block2: '#5d6a69',
+  body: 'bare', paint: '#ff2f62', trim: '#3fe0c5', rims: '#eef1f8', block2: '#6d7488',
 };
 
 // Sold in the parts shop. `need` says when a design uses it.

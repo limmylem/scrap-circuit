@@ -4,7 +4,7 @@ const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['win32-x
 fs.mkdirSync('dist', { recursive: true });
 for (const t of targets) {
   const [platform, arch] = t.split('-');
-  const [dir] = await packager({ dir: '.', out: 'dist', overwrite: true, platform, arch, name: 'Scrap Circuit', executableName: 'Scrap Circuit', asar: true, prune: true, appBundleId: 'game.scrapcircuit.app', appVersion: pkg.version, icon: platform === 'win32' ? 'desktop/icon.ico' : 'desktop/icon.icns', ignore: [/^\/(dist|test|scripts|shots|styles|\.git|\.gitignore|PLAN\.md|README\.md)($|\/)/] });
+  const [dir] = await packager({ dir: '.', out: 'dist', overwrite: true, platform, arch, name: 'Scrap Circuit', executableName: 'Scrap Circuit', asar: true, prune: true, appBundleId: 'game.scrapcircuit.app', appVersion: pkg.version, icon: platform === 'win32' ? 'desktop/icon.ico' : 'desktop/icon.icns', ignore: [/^\/(dist|art|test|scripts|shots|styles|\.git|\.gitignore|PLAN\.md|README\.md)($|\/)/] });
   // Unsigned Apple Silicon apps are refused outright, so give the bundle an ad-hoc signature.
   if (platform === 'darwin') { const app = path.join(dir, 'Scrap Circuit.app'); if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--deep', '--sign', '-', app]); else if (process.env.RCODESIGN) execFileSync(process.env.RCODESIGN, ['sign', app], { stdio: 'ignore' }); else console.warn('Set RCODESIGN to sign Mac builds from Linux.'); }
   const zip = path.resolve('dist', `ScrapCircuit-${pkg.version}-${names[t] || t}.zip`); fs.rmSync(zip, { force: true });

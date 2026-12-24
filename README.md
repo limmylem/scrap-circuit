@@ -22,5 +22,7 @@ npm start
 | --- | --- |
 | `app/sim/` | Engine, kart, driving, terrain and race rules. No browser code, so a server can run it too |
 | `app/` | Drawing, sound, menus and the main loop |
+| `app/models/` | The 3D parts, exported from Blender |
+| `art/` | Scripts that model those parts, and the Blender file they produce |
 | `desktop/` | The Windows and Mac app window |
 | `test/` | Automated checks |
