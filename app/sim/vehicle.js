@@ -6,7 +6,7 @@ const ROLL = { road: .014, dirt: .03, sand: .085, grass: .05 };
 const ROUGH = { road: 0, dirt: .55, sand: .4, grass: .7 };
 
 export function newState(x = 0, z = 0, heading = 0, y = 0) {
-  return { x, y, z, heading, u: 0, v: 0, r: 0, vy: 0, air: false, rpm: 1200, gear: 0, shift: 0, spool: 0, steer: 0, temp: 70, health: 1, slip: 0, slide: 0, ax: 0, ay: 0, bump: 0, dist: 0 };
+  return { x, y, z, heading, u: 0, v: 0, r: 0, vy: 0, air: false, rpm: 1200, gear: 0, shift: 0, spool: 0, steer: 0, temp: 70, health: 1, charge: 1, slip: 0, slide: 0, ax: 0, ay: 0, bump: 0, dist: 0 };
 }
 const pacejka = (a, stiff) => Math.sin(1.45 * Math.atan(stiff * a));
 
@@ -41,7 +41,7 @@ export function step(s, input, spec, world, dt = DT) {
     if (input.up && s.gear < spec.ratios.length - 1) { s.gear++; s.shift = .12; }
     if (input.down && s.gear > 0) { s.gear--; s.shift = .1; }
   } else if (!s.shift && !s.air) {
-    const at = g => torqueAt(eng, Math.min(roadRpm * spec.ratios[g], eng.redline), s.spool) * spec.ratios[g] * (roadRpm * spec.ratios[g] > eng.redline ? .01 : 1);
+    const at = g => torqueAt(eng, Math.min(roadRpm * spec.ratios[g], eng.redline), s.spool, s.charge) * spec.ratios[g] * (roadRpm * spec.ratios[g] > eng.redline ? .01 : 1);
     if (s.gear < spec.ratios.length - 1 && (roadRpm * ratio > eng.redline * .985 || at(s.gear + 1) > at(s.gear) * 1.05)) { s.gear++; s.shift = .18; }
     else if (s.gear > 0 && roadRpm * spec.ratios[s.gear - 1] < eng.redline * .93 && at(s.gear - 1) > at(s.gear) * 1.12) { s.gear--; s.shift = .14; }
   }
@@ -58,8 +58,8 @@ export function step(s, input, spec, world, dt = DT) {
   s.spool += (clamp(gas * 1.1, 0, 1) - s.spool) * Math.min(1, dt / Math.max(.02, eng.lag));
   const hot = clamp((s.temp - 112) / 30, 0, 1), sick = s.health <= 0 ? 0 : s.health < .3 ? .55 + s.health * 1.5 : 1;
   const cut = roadRpm * ratio > eng.redline * 1.01 ? 0 : 1;
-  let drive = torqueAt(eng, s.rpm, s.spool) * gas * ratio * .9 / wr * cut * sick * (1 - hot * .55) * (s.shift ? .1 : 1);
-  if (!s.gear || gas < .05) drive -= gas < .05 && s.u > 1 ? (8 + eng.cc * .02) * ratio * s.rpm / eng.redline : 0;
+  let drive = torqueAt(eng, s.rpm, s.spool, s.charge) * gas * ratio * .9 / wr * cut * sick * (1 - hot * .55) * (s.shift ? .1 : 1);
+  if (!s.gear || gas < .05) drive -= gas < .05 && s.u > 1 ? (8 + (eng.kind === 'electric' ? 12 : eng.cc * .02)) * ratio * s.rpm / eng.redline : 0;
   if (reversing) drive = -Math.min(Math.abs(drive), mass * 3) * (s.u > -6 ? 1 : 0);
   if (s.health <= 0 && gas) drive = (reversing ? -1 : 1) * mass * .8 * (Math.abs(s.u) < 4 ? 1 : 0); // limp home by hand
 
@@ -105,7 +105,11 @@ export function step(s, input, spec, world, dt = DT) {
 
   // Heat and wear.
   const amb = world.ambient ? world.ambient(s.x, s.z) : 22;
-  const kw = torqueAt(eng, s.rpm, s.spool) * gas * s.rpm * Math.PI / 30 / 1000 + 1.2 * gas;
+  const w = s.rpm * Math.PI / 30 / 1000, fuelKw = torqueAt(eng, s.rpm, s.spool, 0) * gas * w * (eng.kind === 'electric' ? 0 : 1), kw = fuelKw * eng.heat + (eng.eTorque ? (torqueAt(eng, s.rpm, s.spool, s.charge) * gas * w - fuelKw) * .2 : 0) + 1.2 * gas;
+  if (eng.eTorque) { // battery: spend it on the throttle, win some back when slowing down
+    const spent = Math.max(0, torqueAt(eng, s.rpm, s.spool, s.charge) * gas * w - fuelKw) * 1000 * (cut ? 1 : .1), back = gas < .05 && s.u > 2 ? Math.min(eng.watts * .7, mass * s.u * (.8 + input.brake * 5)) * .65 : 0;
+    s.charge = clamp(s.charge + (back - spent / .92) * dt / eng.capacity + (gas < .05 && speed < 1 ? .004 * dt : 0), 0, 1);
+  }
   s.temp += (kw * .55 - spec.cool * (.35 + speed / 28) * (s.temp > 80 ? s.temp - amb : (s.temp - amb) * .15) / 9) * dt / (4 + eng.mass * .3);
   if (s.health > 0) s.health = Math.max(0, s.health - (eng.wear * loadF ** 2 + (s.temp > 118 ? (s.temp - 118) * .0004 : 0)) * dt);
   return s;
@@ -115,7 +119,7 @@ export function step(s, input, spec, world, dt = DT) {
 export function bench(spec) {
   const flat = { height: () => 0, surface: () => 'road' }, s = newState(); let t60 = null, t = 0, top = 0, still = 0;
   for (; t < 60; t += DT) {
-    step(s, { throttle: 1, brake: 0, steer: 0 }, spec, flat); s.temp = 80; s.health = 1;
+    step(s, { throttle: 1, brake: 0, steer: 0 }, spec, flat); s.temp = 80; s.health = 1; s.charge = 1;
     if (t60 === null && s.u > 60 / 3.6) t60 = t;
     if (s.u > top + .0008) { top = s.u; still = 0; } else if ((still += DT) > 1.2) break;
   }

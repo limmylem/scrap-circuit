@@ -11,8 +11,9 @@ export function startAudio() {
 export function setSound(v) { on = v; if (out) out.gain.setTargetAtTime(v ? .5 : 0, ac.currentTime, .05); }
 export function setEngine(spec) {
   if (!ac) return; const e = spec.eng, d = spec.design, cycles = 6, cyc = ac.sampleRate * 120 / base, len = Math.round(cyc * cycles), buf = ac.createBuffer(1, len, ac.sampleRate), a = buf.getChannelData(0);
-  const ring = 343 / (4 * (d.exhLen + 200) / 1000), body = 60 + 9000 / Math.sqrt(e.cc / d.cylinders + 20), hiss = d.boost > 0 ? .1 : .05;
-  for (let c = 0; c < cycles; c++) e.angles.forEach((ang, i) => {
+  const ring = 343 / (4 * (e.exhLen + 200) / 1000), body = 60 + 9000 / Math.sqrt(e.cc / d.cylinders + 20), hiss = d.boost > 0 ? .1 : .05;
+  if (e.kind === 'electric') for (let i = 0; i < len; i++) { const p = i / cyc * 6.283; a[i] = Math.sin(p * 14) * .6 + Math.sin(p * 28) * .22 + Math.sin(p * 21) * .18; } // a clean whine
+  else for (let c = 0; c < cycles; c++) e.angles.forEach((ang, i) => {
     const at = Math.round((c + ang / 720) * cyc), amp = .8 + Math.random() * .3 + (i % 2 ? .1 : 0), dur = Math.min(len, ac.sampleRate * .03) | 0;
     for (let k = 0; k < dur; k++) { const t = k / ac.sampleRate, env = Math.exp(-t * (150 + ring * .4)); a[(at + k) % len] += amp * env * (Math.sin(6.283 * ring * t) * .7 + Math.sin(6.283 * body * t) * .55 + (Math.random() * 2 - 1) * hiss * 3); }
   });

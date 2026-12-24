@@ -20,13 +20,13 @@
 <section id="garage" class="screen" hidden>
   <div class="left panel"><nav id="tabs"></nav><div id="controls"></div></div>
   <div class="right panel"><div id="stats"></div></div>
-  <div class="build panel"><div id="quote"></div><div class="row"><button id="undo">Undo</button><button id="revert">Revert</button><button id="build" class="go">Build it</button><button id="leave" class="alt">Drive</button></div></div>
+  <div class="build panel"><div id="quote"></div><div class="row"><button id="undo">Undo</button><button id="revert">Revert</button><button id="test">Test it</button><button id="build" class="go">Build it</button><button id="leave" class="alt">Drive</button></div></div>
 </section>
 
 <section id="hud" hidden>
   <div id="money"></div><div id="race"></div><div id="msg" role="status"></div><div id="prompt"></div>
   <canvas id="map" width="360" height="360"></canvas>
-  <div id="dash"><canvas id="tach" width="440" height="440"></canvas><div class="gauges"><label>Heat<i><b id="heat"></b></i></label><label>Engine<i><b id="hp"></b></i></label></div></div>
+  <div id="dash"><canvas id="tach" width="440" height="440"></canvas><div class="gauges"><label>Heat<i><b id="heat"></b></i></label><label id="batL" hidden>Battery<i><b id="bat"></b></i></label><label>Engine<i><b id="hp"></b></i></label></div></div>
   <div id="touch"><div><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div><div><button data-k="brake">Brake</button><button data-k="gas">Gas</button></div></div>
   <button id="menuBtn">Menu</button>
 </section>

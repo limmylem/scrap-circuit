@@ -10,6 +10,9 @@ export const EVENTS = [
   { id: 'climb',  name: 'Signal Peak Climb', road: 'climb', laps: 1, ground: 'Steep tarmac', tip: 'All uphill. Torque and low gearing.' },
   { id: 'ring',   name: 'Island Tour',    road: 'ring',   laps: 1, ground: 'Fast tarmac', tip: 'Long and flat out. Power, tall gears and cooling.' },
 ];
+// Private practice. The desert and forest loops let you try a design on loose ground.
+export const TESTS = { test: 'Tarmac', forest: 'Dirt', desert: 'Sand' };
+export const testEvent = road => ({ id: 'test', test: true, name: 'Test track', road, laps: 1e6, ground: TESTS[road] });
 export const TIERS = [
   { name: 'Rookie', pay: [350, 220, 140, 80, 50], skill: .8 },
   { name: 'Pro',    pay: [1200, 750, 450, 250, 150], skill: .9 },
@@ -25,6 +28,10 @@ export function rivals(eventId, tier, seed = 1) {
     const base = tier === 0 ? { bore: 84 * k, stroke: 66, throttle: 28, tyre: i > 1 || soft ? ground : 'street' }
       : tier === 1 ? { cylinders: 2 + (i % 3), bore: 64 * k, stroke: 56, redline: 8400, compression: 10.5, cam: 256, throttle: 38 + i * 3, runner: 280, exhLen: 600, exhDia: 34, advance: 26, valves: 4, internals: 'forged', flywheel: 2.2, gears: 5, tyre: ground, tyreWF: 170, tyreWR: 220, radiator: .45, brakes: .6, tube: 36 }
       : { layout: ['v', 'inline', 'flat', 'v'][i], cylinders: [8, 6, 6, 12][i], vAngle: i === 3 ? 60 : 90, bore: [60, 62, 60, 48][i] * k, stroke: 48, redline: 10500, compression: 11, cam: 275, throttle: 66, runner: 220, exhLen: 500, exhDia: 34, advance: 29, valves: 4, internals: 'forged', block: 'alloy', flywheel: 2, gears: 6, tyre: ground, tyreWF: 220, tyreWR: 300, radiator: .75, brakes: .9, tube: 44, wheelbase: 1.75, track: 1.45, wingF: .5, wingR: .5, drive: soft ? 'awd' : 'rwd' };
+    // A few rivals run something unusual, which is worth beating for the parts.
+    if (tier === 1 && i === 2) Object.assign(base, { kind: 'two', cylinders: 2, bore: 67, stroke: 56, redline: 9400, compression: 9.5, cam: 268, throttle: 54, runner: 240, exhLen: 480, exhDia: 36, advance: 25, flywheel: 1.5 });
+    if (tier === 2 && i === 1) Object.assign(base, { kind: 'rotary', cylinders: 3, rotorCc: 330, redline: 9800, compression: 9.5, cam: 275, throttle: 90, runner: 210, exhLen: 470, exhDia: 56, advance: 28, radiator: 1 });
+    if (tier === 2 && i === 2) Object.assign(base, { kind: 'electric', motor: 105, battery: 6, redline: 14500, winding: .45, gears: 3, radiator: .3 });
     const top = [34, 50, 68][tier] * (eventId === 'climb' ? .75 : soft ? .82 : eventId === 'ring' ? 1.06 : .95); // target top speed, m/s
     const d = cleanDesign({ ...STARTER, ...base, spring: soft ? .25 : .65, ride: soft ? .2 : .1, tyreRR: ground === 'paddle' ? .24 : .19, body: ['nose', 'tub', 'bare', 'cage'][i], paint: PAINTS[(i * 3 + seed) % 8], trim: PAINTS[(i + seed + 4) % 8], name: NAMES[(i * 3 + seed) % 10] });
     d.first = 2.6; d.top = tier ? .85 : 1; d.final = d.redline / 60 * 2 * Math.PI * d.tyreRR / top / d.top;
@@ -47,7 +54,7 @@ export function makeRace(terrain, event, tier, entrants) {
     const x = p.x + Math.cos(h) * side, z = p.z - Math.sin(h) * side;
     return { ...e, s: newState(x, z, h, terrain.height(x, z)), prog: k, lap: 1, done: 0, stuck: 0, ctl: { throttle: 0, brake: 0, steer: 0 } };
   });
-  const race = { event, tier, path, racers, total, n, time: 0, countdown: 3.5, wrap, dirAt, finished: 0,
+  const race = { event, tier, path, offRoad: s => terrain.roadDist(s.x, s.z) > 1, racers, total, n, time: 0, countdown: 3.5, wrap, dirAt, finished: 0,
     update(dt) {
       if (race.countdown > 0) { race.countdown -= dt; return; }
       race.time += dt;
@@ -76,7 +83,7 @@ export function makeRace(terrain, event, tier, entrants) {
       if (r.stuck > 3 || terrain.roadDist(s.x, s.z) > 18) race.reset(r);
       return c;
     },
-    reset(r) { const p = path.pts[wrap(r.prog)], h = dirAt(r.prog); const t = r.s; Object.assign(t, newState(p.x, p.z, h, terrain.height(p.x, p.z)), { temp: t.temp, health: t.health, dist: t.dist }); r.stuck = 0; },
+    reset(r) { const p = path.pts[wrap(r.prog)], h = dirAt(r.prog); const t = r.s; Object.assign(t, newState(p.x, p.z, h, terrain.height(p.x, p.z)), { temp: t.temp, health: t.health, charge: t.charge, dist: t.dist }); r.stuck = 0; },
   };
   return race;
 }

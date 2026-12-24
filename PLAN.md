@@ -49,7 +49,9 @@ Design, build, race, earn, learn what held you back, design again. In the MVP a 
 
 Karts, engines, city and scenery remade from Blender parts, with reflections, glow and wet roads.
 
-## Stage 1: make building deeper (version 0.3)
+## Stage 1: make building deeper (built, version 0.3)
+
+Every row below is in the game. `npm test` checks the simulation rules and `node test/shots.mjs shots build` checks the screens.
 
 | Feature | Detail | Done when |
 | --- | --- | --- |

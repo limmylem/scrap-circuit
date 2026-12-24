@@ -21,7 +21,7 @@ export class Batch {
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(Q, 3)); g.setAttribute('color', new T.BufferAttribute(A, 3)); g.setIndex(new T.BufferAttribute(I, 1)); out[role] = g; }
     return out;
   }
-  build(matOf, group = new T.Group()) { for (const [role, g] of Object.entries(this.geometries())) { const m = new T.Mesh(g, matOf(role)); m.castShadow = m.receiveShadow = !role.startsWith('light'); group.add(m); } return group; }
+  build(matOf, group = new T.Group()) { for (const [role, g] of Object.entries(this.geometries())) { const m = new T.Mesh(g, matOf(role)); m.name = role; m.castShadow = m.receiveShadow = !role.startsWith('light'); group.add(m); } return group; }
 }
 // A coloured glow around silhouettes keeps karts readable at night.
 export const rimLit = (m, c = '#6f7cff', k = .5) => { m.onBeforeCompile = s => { s.uniforms.rc = { value: new T.Color(c).multiplyScalar(k) }; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 rc;\nvoid main() {').replace('#include <opaque_fragment>', 'outgoingLight += rc * pow(1. - saturate(dot(normalize(vViewPosition), normal)), 3.) * (.35 + .65 * saturate(normal.y + .4));\n#include <opaque_fragment>'); }; return m; };

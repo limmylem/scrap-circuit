@@ -14,7 +14,7 @@ npm start
 
 ## Test and package
 
-`npm test` checks the physics and races every track with AI drivers. `node test/shots.mjs shots` plays the game in a browser and saves pictures (needs Playwright). `npm run build` writes Windows and Mac zips to `dist/`; on Linux, set `RCODESIGN` to the path of [rcodesign](https://github.com/indygreg/apple-platform-rs) so the Mac apps are signed.
+`npm test` checks the physics and races every track with AI drivers. `node test/shots.mjs shots` plays the game in a browser and saves pictures (needs Playwright); add `play`, `looks` or `build` to run one part. `npm run build` writes Windows and Mac zips to `dist/`; on Linux, set `RCODESIGN` to the path of [rcodesign](https://github.com/indygreg/apple-platform-rs) so the Mac apps are signed.
 
 ## Where things are
 
