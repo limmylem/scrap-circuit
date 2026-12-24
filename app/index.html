@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scrap Circuit</title>
+<meta name="claude:search" content="Scrap Circuit is a 3D open-world go-kart racing and engine-building game. The player designs engines and karts with sliders, tests them on a dyno, then races AI rivals on city, forest, desert, mountain and island tracks to earn cash. Low-poly look with three switchable themes: sunny scrapyard, midnight city and bright toybox.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Game view"></canvas>
+<div id="fade"><p id="loading">Building the island…</p></div>
+
+<section id="title" class="screen" hidden>
+  <div class="mast"><h1>Scrap Circuit</h1><p>Design an engine. Bolt it to a kart. Beat everyone with it.</p>
+    <div class="row"><button id="play" class="go">Play</button><button id="fresh">New game</button></div></div>
+  <div class="looks"><h2>Pick a look</h2><div id="looks"></div></div>
+</section>
+
+<section id="garage" class="screen" hidden>
+  <div class="left panel"><nav id="tabs"></nav><div id="controls"></div></div>
+  <div class="right panel"><div id="stats"></div></div>
+  <div class="build panel"><div id="quote"></div><div class="row"><button id="undo">Undo</button><button id="revert">Revert</button><button id="build" class="go">Build it</button><button id="leave" class="alt">Drive</button></div></div>
+</section>
+
+<section id="hud" hidden>
+  <div id="money"></div><div id="race"></div><div id="msg" role="status"></div><div id="prompt"></div>
+  <canvas id="map" width="360" height="360"></canvas>
+  <div id="dash"><canvas id="tach" width="440" height="440"></canvas><div class="gauges"><label>Heat<i><b id="heat"></b></i></label><label>Engine<i><b id="hp"></b></i></label></div></div>
+  <div id="touch"><div><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button></div><div><button data-k="brake">Brake</button><button data-k="gas">Gas</button></div></div>
+  <button id="menuBtn">Menu</button>
+</section>
+
+<section id="modal" class="screen" hidden><div class="sheet panel" id="sheet" role="dialog" aria-modal="true"></div></section>
+<div id="toast" role="status"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
