@@ -41,12 +41,15 @@ Design, build, race, earn, learn what held you back, design again. In the MVP a 
 - Is the starter kart fun in the first five minutes, or too slow?
 - After losing a race, do you know what to change?
 - Do two very different engines feel and sound different?
-- Which theme do you want?
 - Is steering too twitchy or too heavy?
 
 ---
 
-## Stage 1: make building deeper (version 0.2)
+## Graphics rebuild (built, version 0.2)
+
+Karts, engines, city and scenery remade from Blender parts, with reflections, glow and wet roads.
+
+## Stage 1: make building deeper (version 0.3)
 
 | Feature | Detail | Done when |
 | --- | --- | --- |
@@ -59,18 +62,18 @@ Design, build, race, earn, learn what held you back, design again. In the MVP a 
 | Teardown | Strip a won or bought engine to learn its dimensions, partly at random by skill | The result loads as a blueprint |
 | Decals | Numbers, stripes and shapes placed anywhere | Included in share codes |
 
-## Stage 2: online (versions 0.3 and 0.4)
+## Stage 2: online (versions 0.4 and 0.5)
 
 This is the largest and riskiest stage, so it is split in two.
 
-### 0.3: race with friends
+### 0.4: race with friends
 
 - Accounts (email or Steam), with cloud saves.
 - Private lobbies by invite code, up to 8 players, any event and class.
 - Class limits by power-to-weight, so new builders are not flattened.
 - Rejoin after a dropped connection.
 
-### 0.4: the shared island
+### 0.5: the shared island
 
 - Up to 32 players on each copy of the island. Drive up to someone, challenge them, stake cash or a part.
 - Ghosts: race a friend's best lap while they are offline.
@@ -95,7 +98,7 @@ Game (Windows, Mac)  <-- WebSocket / UDP -->  Race server (Node, runs app/sim)
 
 **Done when:** 8 players on three continents finish 20 races in a row with no desync, with 150 ms delay and 2% packet loss simulated.
 
-## Stage 3: economy and community (version 0.5)
+## Stage 3: economy and community (version 0.6)
 
 - **Player market:** list engines, parts and blueprints at a fixed price or auction. A maker's mark stays on everything you build.
 - **Brands:** name, logo and a storefront showing races won with your engines.
@@ -104,7 +107,7 @@ Game (Windows, Mac)  <-- WebSocket / UDP -->  Race server (Node, runs app/sim)
 - **Keeping prices sane:** listing fees, repairs, entry fees and tool costs remove money; the server tracks how much enters and leaves each day.
 - **No pay-to-win.** If anything is ever sold for real money, it is cosmetic.
 
-## Stage 4: a bigger, livelier island (version 0.6)
+## Stage 4: a bigger, livelier island (version 0.7)
 
 - Real art pass on the chosen theme: shopfronts, props, street clutter, animated water, characters.
 - Four new areas: harbour, quarry, frozen lake, abandoned speedway.
@@ -167,7 +170,7 @@ Game (Windows, Mac)  <-- WebSocket / UDP -->  Race server (Node, runs app/sim)
 
 ## Decisions only you can make
 
-1. **Theme.** Recommendation: Sunbaked Scrapyard. It suits building from junk and stands apart from neon street racers.
+1. **Theme and graphics: decided.** Midnight Run, in the Arcade gloss style: glossy paint, glowing lights and wet roads. New parts are modelled in Blender (see `art/`) to match. The other two themes stay as options.
 2. **Tone of damage.** Comic breakdowns, or serious repair bills?
 3. **Price.** Paid once, or free with cosmetics? This shapes the market.
 4. **Accounts needed before release:** Apple Developer and Windows code signing (both paid), Steam, and server hosting.
