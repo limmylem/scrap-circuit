@@ -58,14 +58,13 @@ export function makeRace(terrain, event, tier, entrants) {
     update(dt) {
       if (race.countdown > 0) { race.countdown -= dt; return; }
       race.time += dt;
-      for (const r of racers) {
-        // Progress only advances along the road, so shortcuts across the map do not count.
-        for (let k = 0; k < 6; k++) { const a = path.pts[wrap(r.prog)], b = path.pts[wrap(r.prog + 1)]; if (!path.closed && r.prog >= n - 1) break;
-          const d = Math.hypot(b.x - a.x, b.z - a.z) || 1, along = ((r.s.x - a.x) * (b.x - a.x) + (r.s.z - a.z) * (b.z - a.z)) / d, off = Math.hypot(r.s.x - b.x, r.s.z - b.z);
-          if (along > d && off < 26) r.prog++; else break; }
-        r.lap = clamp(Math.floor(r.prog / n) + 1, 1, event.laps);
-        if (!r.done && r.prog >= total) { r.done = race.time; r.place = ++race.finished; }
-      }
+      for (const r of racers) { race.advance(r); if (!r.done && r.prog >= total) { r.done = race.time; r.place = ++race.finished; } }
+    },
+    advance(r) { // progress only moves along the road, so shortcuts across the map do not count
+      for (let k = 0; k < 6; k++) { const a = path.pts[wrap(r.prog)], b = path.pts[wrap(r.prog + 1)]; if (!path.closed && r.prog >= n - 1) break;
+        const d = Math.hypot(b.x - a.x, b.z - a.z) || 1, along = ((r.s.x - a.x) * (b.x - a.x) + (r.s.z - a.z) * (b.z - a.z)) / d, off = Math.hypot(r.s.x - b.x, r.s.z - b.z);
+        if (along > d && off < 26) r.prog++; else break; }
+      r.lap = clamp(Math.floor(r.prog / n) + 1, 1, event.laps);
     },
     order: () => [...racers].sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || b.prog - a.prog),
     drive(r, dt) { // AI controls for one racer
