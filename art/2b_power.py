@@ -1,7 +1,5 @@
 # Engines beyond the four-stroke. Unit parts again: the game stretches each to the design.
 # ROTARY: one housing, 1 wide and 1 high, 1 deep, shaft along z. Stack one per rotor.
-def rounded_tri(r0, k, n=48): return [(math.cos(a) * (r0 + k * math.cos(2 * a)), math.sin(a) * (r0 + k * math.cos(2 * a))) for a in [i / n * 2 * PI for i in range(n)]]
-def slab(p, outline, z0, z1, role, bevel=.02): n = len(outline); p.mesh([(x, y, z) for z in (z0, z1) for x, y in outline], [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], role, bevel=bevel, seg=2)
 p = Part('rotor_housing'); slab(p, rounded_tri(.44, .055), -.3, .3, 'block', .03); slab(p, rounded_tri(.49, .055), -.48, -.32, 'metal', .03); slab(p, rounded_tri(.49, .055), .32, .48, 'metal', .03)
 for i in range(3): slab(p, rounded_tri(.475, .055), -.2 + i * .16, -.14 + i * .16, 'block', .01)
 for i in range(10): a = i / 10 * 2 * PI + .2; r = .43 + .055 * math.cos(2 * a); p.cyl((math.cos(a) * r, math.sin(a) * r, 0), .022, 1.02, 'gold', axis='z', n=8)

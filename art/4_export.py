@@ -20,5 +20,5 @@ def save(name, which, ratio=None):
             o.select_set(True)
             if ratio and len(o.data.polygons) > 300: m = o.modifiers.new('d', 'DECIMATE'); m.ratio = ratio; mods.append((o, m))
     bpy.ops.export_scene.gltf(filepath=OUT + name, export_format='GLB', use_selection=True, export_apply=True, export_colors=True, export_yup=True, export_texcoords=False, export_materials='EXPORT', export_animations=False); [o.modifiers.remove(m) for o, m in mods]
-save('kart.glb', lambda o: not scenery(o), .5); save('kart_lite.glb', lambda o: not scenery(o), .15); save('world.glb', scenery)
+save('kart.glb', lambda o: not scenery(o), .5); save('kart_lite.glb', lambda o: not scenery(o) and not o.name.startswith('p_'), .15); save('world.glb', scenery)
 bpy.ops.wm.save_as_mainfile(filepath=SRC + 'scrap_circuit_kit.blend', compress=True); print('exported')

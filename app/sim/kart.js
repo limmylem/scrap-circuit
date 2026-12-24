@@ -1,211 +1,112 @@
-// Turns a design (what the player drew up) into a spec (what the physics drives).
-import { simulateEngine, BLOCKS, INTERNALS, FUELS, LAYOUTS, KINDS } from './engine.js';
-import { cleanFrame, frameStats, cleanCam, cleanPipe, cleanDecals } from './shapes.js';
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-
+// Turns a build (parts, and where they sit) into a spec (what the physics drives).
+import { simulateEngine, engineSize } from './engine.js';
+import { PARTS, SLOTS, MODULES, LIGHT, GRADES, lerp, typeOf, slotsIn, allSlots, has, missing, kindOf, cleanPart, priceOf, slotName } from './parts.js';
+import { cleanDecals, halfWidth } from './shapes.js';
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), G = 9.81, DRIVER = 72;
 export const TYRES = { // grip by surface
-  street: { name: 'Street',  road: 1.02, dirt: .66, sand: .46, grass: .56, cost: 1 },
-  slick:  { name: 'Slick',   road: 1.38, dirt: .48, sand: .34, grass: .4, cost: 3 },
-  knobby: { name: 'Knobbly', road: .84,  dirt: .95, sand: .7,  grass: .82, cost: 1.8 },
-  paddle: { name: 'Paddle',  road: .62,  dirt: .78, sand: 1.0, grass: .74, cost: 2.4 },
+  street: { name: 'Street',  road: 1.02, dirt: .66, sand: .46, grass: .56 }, slick:  { name: 'Slick',   road: 1.38, dirt: .48, sand: .34, grass: .4 },
+  knobby: { name: 'Knobbly', road: .84,  dirt: .95, sand: .7,  grass: .82 }, paddle: { name: 'Paddle',  road: .62,  dirt: .78, sand: 1.0, grass: .74 },
 };
-export const FRAMES = {
-  steel:  { name: 'Steel tube', density: 1,   stiff: 1,   mat: 'steel' },
-  alloy:  { name: 'Alloy tube', density: .45, stiff: .62, mat: 'alloy' },
-  carbon: { name: 'Carbon',     density: .28, stiff: 1.15, mat: 'exotic' },
-};
-export const DRIVES = { rwd: 'Rear', fwd: 'Front', awd: 'All four' };
-export const BODIES = { bare: 'Bare frame', nose: 'Nose cone', tub: 'Bathtub', cage: 'Roll cage' };
 export const MATERIALS = { steel: { name: 'Steel', price: 4 }, alloy: { name: 'Alloy', price: 11 }, exotic: { name: 'Exotics', price: 48 } };
+export const COLOURS = [['paint', 'Paint'], ['trim', 'Trim'], ['rims', 'Wheels'], ['block2', 'Engine paint']];
+export const PLACED = Object.keys(MODULES).filter(m => MODULES[m].place);
+const HOME = { engine: [0, .2], turbo: [.3, .12], cooler: [-.32, .42], radiator: [.36, .62], motor: [0, .2], battery: [-.34, .55], gearbox: [-.24, .12], seat: [0, .58], ballast: [0, .95] };
 
-// Every adjustable part. [group, key, label, min, max, step, unit, help]
-export const SLIDERS = [
-  ['engine', 'engines', 'Number of engines', 1, 3, 1, '', 'Joined end to end. More power without a bigger crank, and they share the wear.'],
-  ['engine', 'cylinders', 'Cylinders', 1, 12, 1, '', 'More cylinders rev smoother but add weight and length.'],
-  ['engine', 'vAngle', 'V angle', 15, 170, 1, '°', 'Changes firing order spacing: smoothness, width and sound.'],
-  ['engine', 'bore', 'Bore', 35, 110, .5, 'mm', 'Wide pistons fit bigger valves, so they breathe at high rpm.'],
-  ['engine', 'stroke', 'Stroke', 30, 120, .5, 'mm', 'Long stroke adds torque but raises piston speed.'],
-  ['engine', 'rotorCc', 'Chamber size', 80, 800, 5, 'cc', 'Per rotor. Bigger adds torque but the seals move faster.'],
-  ['engine', 'motor', 'Electric motor', 0, 250, 1, 'kW', 'Alone it drives the kart. Next to a fuel engine it makes a hybrid.'],
-  ['engine', 'winding', 'Motor winding', 0, 1, .01, '', '0 is wound for torque, 1 for high rpm. Torque winding runs hotter.'],
-  ['engine', 'battery', 'Battery', .3, 14, .1, 'kWh', 'Feeds the motor. Too small limits power and runs flat; too big is heavy.'],
-  ['engine', 'compression', 'Compression', 6, 17, .1, ':1', 'More squeeze means more power, until the fuel knocks.'],
-  ['engine', 'redline', 'Redline', 3000, 18000, 100, 'rpm', 'Revving past what the internals can take wears the engine out.'],
-  ['engine', 'flywheel', 'Flywheel', .5, 12, .1, 'kg', 'Light revs up quickly. Heavy pulls away cleanly.'],
-  ['engine', 'tolerance', 'Workmanship', 0, 1, .01, '', 'Tighter fits: a little more power and much less wear. The last few percent cost a fortune.'],
-  ['breathing', 'valves', 'Valves per cylinder', 2, 5, 1, '', 'More valve area lets the engine breathe at higher rpm.'],
-  ['breathing', 'cam', 'Cam duration', 200, 320, 1, '°', 'Short makes low-end torque. Long moves power up the rev range.'],
-  ['breathing', 'throttle', 'Throttle bore', 15, 140, 1, 'mm', 'Too small strangles the top end; too big goes soft down low.'],
-  ['breathing', 'runner', 'Intake runner', 90, 700, 5, 'mm', 'Adds a torque bump at one rpm. Shorter moves the bump higher.'],
-  ['breathing', 'exhLen', 'Exhaust length', 250, 1600, 10, 'mm', 'Tuned like an organ pipe: shorter helps at higher rpm.'],
-  ['breathing', 'exhDia', 'Exhaust diameter', 18, 70, 1, 'mm', 'Narrow keeps gas moving at low rpm. Wide flows at high rpm.'],
-  ['breathing', 'boost', 'Turbo boost', 0, 2.5, .05, 'bar', 'Zero means no turbo. Boost needs strong parts and lower compression.'],
-  ['breathing', 'turbo', 'Turbo size', 0, 1, .01, '', 'Big turbos make more power but take longer to spin up.'],
-  ['breathing', 'lambda', 'Fuel mixture', .7, 1.15, .01, 'λ', 'Around 0.88 makes best power. Lean mixtures knock sooner.'],
-  ['breathing', 'advance', 'Spark timing', 0, 50, .5, '°', 'High rpm wants more advance. Boost wants less.'],
-  ['drive', 'gears', 'Gears', 1, 8, 1, '', 'More gears keep the engine in its power band, but add weight.'],
-  ['drive', 'first', 'First gear', 1, 5, .01, ':1', 'Taller number, harder launch.'],
-  ['drive', 'top', 'Top gear', .4, 3, .01, ':1', 'Smaller number, higher top speed if you have the power.'],
-  ['drive', 'final', 'Final drive', 1, 9, .05, ':1', 'Multiplies every gear.'],
-  ['drive', 'diff', 'Differential lock', 0, 1, .01, '', 'Locked puts power down but pushes wide in corners.'],
-  ['drive', 'radiator', 'Radiator size', 0, 1, .01, '', 'Cools the engine. Costs weight and drag.'],
-  ['chassis', 'wheelbase', 'Wheelbase', .9, 2.6, .01, 'm', 'Short turns quickly. Long is stable and fits long engines.'],
-  ['chassis', 'track', 'Track width', .8, 1.9, .01, 'm', 'Wide resists rolling, so tyres share the load better.'],
-  ['chassis', 'tube', 'Frame tube', 18, 60, 1, 'mm', 'Thick tube is stiff and survives crashes, but is heavy.'],
-  ['chassis', 'enginePos', 'Engine position', 0, 1, .01, '', '0 is front, 1 is rear. Weight over the driven wheels helps grip.'],
-  ['chassis', 'ride', 'Ride height', .04, .4, .01, 'm', 'Low corners better on tarmac. High copes with dunes and dirt.'],
-  ['chassis', 'spring', 'Spring stiffness', 0, 1, .01, '', 'Stiff for tarmac, soft for rough ground.'],
-  ['chassis', 'brakes', 'Brake size', .1, 1, .01, '', 'Bigger stops harder and weighs more.'],
-  ['chassis', 'wingF', 'Front wing', 0, 1, .01, '', 'Presses the front tyres down at speed, for drag.'],
-  ['chassis', 'wingR', 'Rear wing', 0, 1, .01, '', 'Presses the rear tyres down at speed, for drag.'],
-  ['tyres', 'tyreRF', 'Front radius', .11, .4, .005, 'm', 'Bigger rolls over rough ground more easily.'],
-  ['tyres', 'tyreRR', 'Rear radius', .11, .45, .005, 'm', 'Bigger raises gearing: faster top end, softer launch.'],
-  ['tyres', 'tyreWF', 'Front width', 70, 340, 5, 'mm', 'Wider grips more, with extra weight and drag.'],
-  ['tyres', 'tyreWR', 'Rear width', 70, 400, 5, 'mm', 'Wider grips more, with extra weight and drag.'],
-];
-export const CHOICES = [
-  ['engine', 'kind', 'Engine type', KINDS],
-  ['engine', 'layout', 'Layout', LAYOUTS],
-  ['engine', 'block', 'Block', BLOCKS], ['engine', 'internals', 'Rods and pistons', INTERNALS],
-  ['breathing', 'fuel', 'Fuel', FUELS], ['drive', 'drive', 'Driven wheels', DRIVES],
-  ['chassis', 'frame', 'Frame material', FRAMES], ['tyres', 'tyre', 'Compound', TYRES], ['body', 'body', 'Bodywork', BODIES],
-];
-// Which settings matter for this design. The garage hides the rest.
-export function uses(d, k) {
-  const el = d.kind === 'electric', piston = d.kind === 'four' || d.kind === 'two', volt = el || d.motor > 0;
-  if (['winding', 'battery'].includes(k)) return volt; if (k === 'rotorCc') return d.kind === 'rotary'; if (k === 'motor' || k === 'engines' || k === 'tolerance' || k === 'redline') return true;
-  if (['bore', 'stroke', 'layout'].includes(k)) return piston; if (k === 'vAngle') return piston && d.layout === 'v'; if (k === 'valves' || k === 'camCurve') return d.kind === 'four'; if (k === 'turbo') return !el && d.boost > 0;
-  if (['cylinders', 'compression', 'flywheel', 'block', 'internals', 'cam', 'throttle', 'runner', 'exhLen', 'exhDia', 'exhPath', 'boost', 'lambda', 'advance', 'fuel'].includes(k)) return !el && !(k === 'exhLen' && d.exhPath);
-  if (k === 'first' || k === 'top') return !d.ratios; return true;
+// Shorthand for ready-made karts: a grade, then parts by slot.
+export function make(grade, parts, extra = {}) {
+  const b = { name: 'Kart', paint: '#ff2f62', trim: '#3fe0c5', rims: '#eef1f8', block2: '#6d7488', decals: [], pos: {}, parts: {}, ...extra };
+  for (const k in parts) if (parts[k]) { const [id, t] = parts[k].split('+'); b.parts[k] = { id: `${typeOf(k)}.${id}`, t: t ? +t : grade, q: .5 }; } return cleanDesign(arrange(b));
 }
-export const COLOURS = [['body', 'paint', 'Paint'], ['body', 'trim', 'Trim'], ['body', 'rims', 'Wheels'], ['body', 'block2', 'Engine paint']];
+const BASE = { crank: 'mid', pistons: 'm', rods: 'rod', head: 'v2', cam: 'street', springs: 'spring', flywheel: 'mid', bearings: 'set', ecu: 'street', filter: 'panel', throttle: '34', runners: 'mid', fuel: 'carb', header: '36', pipe: 'mid', muffler: 'can', gbox: '3', gears: 'road', clutch: 'plate', sprocket: 'mid', diff: 'slip', chain: 'rear', rails: 'mid', braces: 'mid', floor: 'pan', axles: 'mid', coils: 'street', dampers: 'set', rimF: 's', tyreF: 'street-n', rimR: 'm', tyreR: 'street-n', discs: 's', pads: 'pad', seat: 'seat' };
+export const kit = (grade, parts, extra) => { const all = { ...BASE, ...parts }, k = all.block ? PARTS['block.' + all.block.split('+')[0]].give.kind : 'electric', drop = k === 'electric' ? ['crank', 'pistons', 'rods', 'head', 'cam', 'springs', 'flywheel', 'bearings', 'ecu', 'filter', 'throttle', 'runners', 'fuel', 'header', 'pipe', 'muffler'] : k === 'two' ? ['head', 'cam', 'springs'] : k === 'rotary' ? ['crank', 'pistons', 'rods', 'head', 'cam', 'springs'] : [];
+  for (const d of drop) if (!(d in parts)) delete all[d]; if (k === 'two') { all.head2 ||= 'high'; all.reeds ||= 'mid'; } if (k === 'rotary') { all.rotors ||= 'm'; all.shaft ||= 'shaft'; all.seals ||= 'seal'; all.ports ||= 'bridge'; } if (all.housing) { all.winding ||= 'even'; all.magnets ||= 'mag'; all.mbear ||= 'bear'; all.inverter ||= 'inv'; all.cells ||= '2'; all.bus ||= 'bar'; } if (all.comp) { all.turbine ||= 'scroll'; all.cartridge ||= 'core'; all.gate ||= 'mid'; } if (all.icCore) { all.icTanks ||= 'tank'; all.icHoses ||= 'hose'; } if (all.radCore) { all.radFan ||= 'fan'; all.radPump ||= 'pump'; } return make(grade, all, extra); };
 
-export const STARTER = {
-  name: 'Rusty Start', layout: 'inline', cylinders: 1, vAngle: 90, bore: 86, stroke: 68, compression: 8.4, redline: 4600, flywheel: 4,
-  block: 'iron', internals: 'cast', valves: 2, cam: 226, throttle: 28, runner: 420, exhLen: 800, exhDia: 32, boost: 0, turbo: .3, lambda: .9, advance: 20,
-  fuel: 'petrol', gears: 3, first: 2.6, top: 1, final: 3.6, diff: .5, radiator: .12, drive: 'rwd', frame: 'steel', wheelbase: 1.3, track: 1.15,
-  tube: 32, enginePos: .75, ride: .13, spring: .5, brakes: .35, wingF: 0, wingR: 0, tyre: 'street', tyreRF: .16, tyreRR: .19, tyreWF: 130, tyreWR: 170,
-  kind: 'four', engines: 1, rotorCc: 300, motor: 0, winding: .4, battery: 2, tolerance: 0, ratios: null, camCurve: null, exhPath: null, frameShape: null, decals: [],
-  body: 'bare', paint: '#ff2f62', trim: '#3fe0c5', rims: '#eef1f8', block2: '#6d7488',
-};
-
-// Sold in the parts shop. `need` says when a design uses it.
-const piston = d => d.kind === 'four' || d.kind === 'two', burns = d => d.kind !== 'electric';
-export const SHOP = [
-  { id: 'reeds',  name: 'Reed valve press',    price: 400,  info: 'Two-stroke engines', need: d => d.kind === 'two' },
-  { id: 'couple', name: 'Engine coupler',      price: 900,  info: 'Two or three engines in one kart', need: d => d.engines > 1 },
-  { id: 'gauge',  name: 'Precision grinder',   price: 1200, info: 'Workmanship above 0.3', need: d => d.tolerance > .3 },
-  { id: 'rotor',  name: 'Rotor housing mill',  price: 2200, info: 'Rotary engines', need: d => d.kind === 'rotary' },
-  { id: 'volt',   name: 'Motor winding bench', price: 2600, info: 'Electric motors and hybrids', need: d => d.kind === 'electric' || d.motor > 0 },
-  { id: 'multi',  name: 'Multi-cylinder crank jig', price: 250,  info: 'Build 3 to 6 cylinders', need: d => d.cylinders > 2 && piston(d) },
-  { id: 'layout', name: 'V, flat and radial casting', price: 450, info: 'Every engine layout', need: d => d.layout !== 'inline' && piston(d) },
-  { id: 'knobby', name: 'Knobbly tyre moulds', price: 200,  info: 'Grip on dirt and grass', need: d => d.tyre === 'knobby' },
-  { id: 'paddle', name: 'Paddle tyre moulds',  price: 350,  info: 'Grip on sand', need: d => d.tyre === 'paddle' },
-  { id: 'forged', name: 'Drop forge',          price: 600,  info: 'Forged rods and pistons', need: d => d.internals === 'forged' && burns(d) },
-  { id: 'alloy',  name: 'Alloy foundry',       price: 800,  info: 'Alloy blocks and frames', need: d => (d.block === 'alloy' && burns(d)) || d.frame === 'alloy' },
-  { id: 'heads',  name: 'Multi-valve heads',   price: 700,  info: '3, 4 or 5 valves per cylinder', need: d => d.valves > 2 && d.kind === 'four' },
-  { id: 'wings',  name: 'Wing kit',            price: 500,  info: 'Front and rear downforce', need: d => d.wingF > 0 || d.wingR > 0 },
-  { id: 'gears',  name: 'Close-ratio gearbox', price: 650,  info: '5 to 8 gears', need: d => d.gears > 4 },
-  { id: 'fuel',   name: 'Race fuel rig',       price: 900,  info: 'Ethanol and methanol', need: d => d.fuel !== 'petrol' && burns(d) },
-  { id: 'slick',  name: 'Slick tyre moulds',   price: 1100, info: 'Maximum tarmac grip', need: d => d.tyre === 'slick' },
-  { id: 'turbo',  name: 'Turbo workshop',      price: 1600, info: 'Any boost, any size', need: d => d.boost > 0 && burns(d) },
-  { id: 'awd',    name: 'Transfer case',       price: 1800, info: 'Drive all four wheels', need: d => d.drive === 'awd' },
-  { id: 'big',    name: 'Giant crank lathe',   price: 3000, info: '7 to 12 cylinders', need: d => d.cylinders > 6 && piston(d) },
-  { id: 'exotic', name: 'Exotics lab',         price: 5000, info: 'Titanium, billet and carbon', need: d => (burns(d) && (d.internals === 'titanium' || d.block === 'billet')) || d.frame === 'carbon' },
-];
-export const missingTools = (d, owned) => SHOP.filter(t => t.need(d) && !owned.includes(t.id));
-
-const LEGAL = { kind: KINDS, layout: LAYOUTS, block: BLOCKS, internals: INTERNALS, fuel: FUELS, drive: DRIVES, frame: FRAMES, tyre: TYRES, body: BODIES };
-// Accept a design from anywhere (old save, share code, network) and make it safe to use.
+const USUAL = { ...BASE, block: 'single', head2: 'high', reeds: 'mid', rotors: 'm', shaft: 'shaft', seals: 'seal', ports: 'bridge', comp: 's', turbine: 'scroll', cartridge: 'core', gate: 'low', icCore: 's', icTanks: 'tank', icHoses: 'hose', radCore: 's', radFan: 'fan', radPump: 'pump', housing: 's', winding: 'even', magnets: 'mag', mbear: 'bear', inverter: 'inv', cells: '1', bus: 'bar', shell: 'nose', wingF: 's', wingR: 's', ballast: '10' };
+export const usual = slot => ({ id: `${typeOf(slot)}.${USUAL[slot]}`, t: 1, q: .5 }); // a sensible choice for an empty slot
+const num = (v, a, b, d) => Number.isFinite(v) ? Math.round(clamp(v, a, b) * 1000) / 1000 : d;
+// Accept a build from anywhere (old save, share code, network) and make it safe to use.
 export function cleanDesign(raw) {
-  const d = { ...STARTER };
-  if (!raw || typeof raw !== 'object') return d;
-  for (const [, k, , lo, hi, step] of SLIDERS) { const v = Number(raw[k]); if (raw[k] != null && Number.isFinite(v)) d[k] = clamp(step === 1 ? Math.round(v) : v, lo, hi); }
-  for (const k in LEGAL) if (Object.hasOwn(LEGAL[k], raw[k])) d[k] = raw[k];
-  for (const [, k] of COLOURS) if (/^#[0-9a-f]{6}$/i.test(raw[k])) d[k] = raw[k];
-  if (d.kind === 'electric' && d.motor < 5) d.motor = 15;
-  d.ratios = Array.isArray(raw.ratios) && raw.ratios.length === d.gears && raw.ratios.every(v => typeof v === 'number' && v > 0 && v < 100) ? raw.ratios.map(v => Math.round(clamp(v, .3, 6) * 1000) / 1000) : null;
-  d.camCurve = cleanCam(raw.camCurve); d.exhPath = cleanPipe(raw.exhPath); d.frameShape = cleanFrame(raw.frameShape); d.decals = cleanDecals(raw.decals);
-  if (typeof raw.name === 'string' && raw.name.trim()) d.name = raw.name.trim().slice(0, 28);
-  return d;
+  if (!raw || typeof raw !== 'object') return cleanDesign(STARTER);
+  if (!raw.parts || typeof raw.parts !== 'object') raw = { ...STARTER, name: raw.name, paint: raw.paint, trim: raw.trim, rims: raw.rims, block2: raw.block2, decals: raw.decals }; // from before karts were made of parts
+  const b = { name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 28) : 'Unnamed', parts: {}, pos: {}, decals: cleanDecals(raw.decals) };
+  for (const [k] of COLOURS) b[k] = /^#[0-9a-f]{6}$/i.test(raw[k]) ? raw[k] : { paint: '#ff2f62', trim: '#3fe0c5', rims: '#eef1f8', block2: '#6d7488' }[k];
+  const take = k => { const p = Object.hasOwn(raw.parts, k) ? cleanPart(raw.parts[k]) : null; if (p && PARTS[p.id].slot === typeOf(k)) b.parts[k] = p; };
+  take('block'); take('housing'); take('cells'); for (const k of allSlots(b)) if (!b.parts[k]) take(k); // the core part decides which slots exist
+  for (const m of PLACED) { const p = raw.pos && Object.hasOwn(raw.pos, m) ? raw.pos[m] : null; b.pos[m] = Array.isArray(p) ? [num(p[0], -1, 1, HOME[m][0]), num(p[1], -.3, 1.3, HOME[m][1])] : [...HOME[m]]; } return b;
 }
 
-const G = 9.81, DRIVER = 72;
-export function buildSpec(d) {
-  const eng = simulateEngine(d), frame = FRAMES[d.frame];
-  const drawn = d.frameShape ? frameStats(d.frameShape, d.wheelbase, d.track) : null;
-  const frameKg = (d.wheelbase * 2 + d.track * 3 + 1.5) * (drawn ? drawn.length / drawn.standard : 1) * (d.tube / 30) ** 1.6 * 2.1 * frame.density;
-  const wheelKg = 2 * (d.tyreRF * 9 + d.tyreWF * .012) * (.5 + d.tyreRF * 2.2) + 2 * (d.tyreRR * 9 + d.tyreWR * .012) * (.5 + d.tyreRR * 2.2);
-  const driveKg = 3 + d.gears * 1.3 + eng.peakT * .02 + (d.drive === 'awd' ? 14 : 0);
-  const extraKg = 1 + d.radiator * 20 + d.brakes * 9 + (d.wingF + d.wingR) * 3 + { bare: 0, nose: 3, tub: 9, cage: 12 }[d.body];
-  const mass = DRIVER + frameKg + wheelKg + driveKg + extraKg + eng.mass;
-  // Centre of gravity, 0 = front axle, 1 = rear axle.
-  const ep = .12 + d.enginePos * .86;
-  const rear = (DRIVER * .5 + (frameKg + extraKg) * .5 + wheelKg * .53 + driveKg * .8 + eng.mass * ep) / mass;
-  const stiff = (d.tube / 32) ** 3 * frame.stiff * (drawn ? drawn.stiff : 1), flex = clamp(stiff / ((mass / 190) * (1 + eng.peakP / 9e4) * .7), .4, 1);
-  const cgH = d.ride + .16 + eng.size.height * eng.mass / mass * .5;
-  const ratios = d.ratios ? d.ratios.map(r => r * d.final) : Array.from({ length: d.gears }, (_, i) => (d.gears === 1 ? d.first : d.first * (d.top / d.first) ** (i / (d.gears - 1))) * d.final);
-  const problems = [];
-  if (eng.size.length > d.wheelbase * .8) problems.push(`Engine is ${eng.size.length.toFixed(2)} m long. This frame fits ${(d.wheelbase * .8).toFixed(2)} m.`);
-  if (eng.size.width > d.track * .95) problems.push(`Engine is ${eng.size.width.toFixed(2)} m wide. This frame fits ${(d.track * .95).toFixed(2)} m.`);
-  if (eng.peakP < 1500) problems.push('This engine barely runs. Check the mixture, spark timing and throttle size.');
-  if (drawn && !drawn.joined) problems.push('The frame is in pieces. Join the front and rear axle joints, with a cross tube between the sides.');
-  if (d.ratios?.some((r, i) => i && r >= d.ratios[i - 1])) problems.push('Each gear must have a smaller ratio than the one before.');
-  if (!d.ratios && d.top > d.first) problems.push('Top gear is shorter than first gear.');
-  return {
-    design: d, eng, mass, problems, ratios, rear: clamp(rear, .2, .85), cgH, flex, L: d.wheelbase, track: d.track,
-    a: d.wheelbase * clamp(rear, .2, .85), b: d.wheelbase * (1 - clamp(rear, .2, .85)),
-    izz: mass * (d.wheelbase ** 2 + d.track ** 2) / 9,
-    cda: .42 + d.track * .13 + d.radiator * .22 + (d.wingF + d.wingR) * .2 + (d.tyreWF + d.tyreWR) * .00035 - (d.body === 'nose' ? .12 : d.body === 'tub' ? .07 : 0),
-    downF: d.wingF * 1.1, downR: d.wingR * 1.5,
-    brakeMu: .35 + d.brakes * 1.2, strength: stiff, cool: .1 + 5 * d.radiator ** 1.5,
-    frameKg, drawn, tyre: TYRES[d.tyre],
+// Read the parts as the numbers the engine and driving models work with.
+export function numbers(b) {
+  const P = b.parts, g = (k, f, d) => P[k] ? PARTS[P[k].id].give[f] ?? d : d, S = (k, d) => P[k] ? lerp(P[k], SLOTS[typeOf(k)][3]) : d, kind = kindOf(b) || 'four', bk = P.block ? PARTS[P.block.id].give : { kind, layout: 'inline', n: 1 }, el = kind === 'electric', two = kind === 'two', rot = kind === 'rotary';
+  const mat = P.block?.t ?? 1, d = {
+    name: b.name, paint: b.paint, trim: b.trim, rims: b.rims, block2: b.block2, decals: b.decals, kind, layout: bk.layout, cylinders: bk.n, vAngle: bk.v || 90, bore: g('pistons', 'bore', 62), stroke: g('crank', 'stroke', 56), rotorCc: g('rotors', 'cc', 290),
+    compression: rot ? g('rotors', 'comp', 9.2) : g('pistons', 'comp', 9) * (two ? g('head2', 'comp', 9) / 9.6 : 1), flywheel: g('flywheel', 'fly', 3) * (1 - S('flywheel', 0)), valves: g('head', 'valves', 2), cam: g(two ? 'reeds' : rot ? 'ports' : 'cam', 'cam', 238),
+    throttle: g('throttle', 'thr', 34), runner: g('runners', 'run', 310), exhLen: g('pipe', 'len', 640), chamber: g('pipe', 'chamber', 0), exhDia: g('header', 'dia', 36), boost: has(b, 'turbo') && !missing(b, 'turbo').length ? g('gate', 'boost', 0) * S('gate', 1) : 0, turbo: g('comp', 'turbo', .28), loud: !P.muffler || P.muffler.id === 'muffler.tip',
+    fuel: g('fuel', 'fuel', 'petrol'), lambda: .88 + g('fuel', 'mix', 0) * (1.3 - S('fuel', 1)) + (1 - S('fuel', 1)) * .16, motor: P.housing ? g('housing', 'kw', 0) * Math.min(S('magnets', 1), S('inverter', 1)) * S('winding', 1) : 0, winding: g('winding', 'wind', .42), battery: g('cells', 'kwh', .3),
+    gears: g('gbox', 'gears', 3), diff: g('diff', 'diff', .5), drive: g('chain', 'drive', 'rwd'), radiator: g('radCore', 'rad', 0), wheelbase: g('rails', 'L', 1.36), track: g('axles', 'track', 1.2), tube: g('braces', 'tube', 33), frame: (P.rails?.t ?? 1) > 3 ? 'carbon' : 'steel', ride: g('coils', 'ride', .13), spring: g('coils', 'stiff', .5), brakes: g('discs', 'brk', .32),
+    wingF: g('wingF', 'wing', 0), wingR: g('wingR', 'wing', 0), tyre: g('tyreR', 'tyre', 'street'), tyre2: g('tyreF', 'tyre', 'street'), tyreRF: g('rimF', 'r', .15), tyreRR: g('rimR', 'r', .185), tyreWF: g('tyreF', 'w', 140), tyreWR: g('tyreR', 'w', 140), body: g('shell', 'body', 'bare'), ic: g('icCore', 'ic', 0), icW: g('icCore', 'w', .3), radW: g('radCore', 'w', .24), ballast: g('ballast', 'kg', 0), grades: { block: mat },
   };
+  const slick = S(rot ? 'rotors' : 'pistons', 0);
+  d.muffler = P.muffler ? 1 : 0; d.stat = { tol: S('bearings', S('mbear', 0) ? .3 : 0), bar: S('block', 24), density: [1.12, 1, .74, .62, .54][mat], light: [1.1, 1, .88, .78, .66][P[rot ? 'shaft' : 'crank']?.t ?? 1], speed: S(rot ? 'seals' : 'rods', 17.5), head: S(two ? 'head2' : rot ? 'ports' : 'head', 1), lift: S('cam', 1), balance: S(rot ? 'shaft' : 'crank', 1), reed: S('reeds', 1), springs: S('springs', 7000), slick, map: S('ecu', .4), comp: S('comp', 1), lag: S('turbine', 1) * S('cartridge', 1),
+    air: S('filter', .97) * (1 + g('filter', 'air', 0)) * S('throttle', 1) * S('runners', 1) * S('header', 1) * S('pipe', 1) * (P.muffler ? S('muffler', 1) + g('muffler', 'flow', 0) : 1.015), ic: 0, crate: S('cells', 32) * S('bus', 1), shed: S('housing', 1), bear: S('mbear', 10000) };
+  // The computer sets the rev limit from the weakest thing that spins.
+  const limitBy = el ? 'mbear' : rot ? 'seals' : kind === 'four' && d.stat.springs < d.stat.speed * 30000 / d.stroke ? 'springs' : 'rods', stroke = rot ? 55 * Math.cbrt(d.rotorCc / 300) : d.stroke, limits = el ? [S('mbear', 10000)] : [d.stat.speed * 30000 / stroke, ...(kind === 'four' ? [d.stat.springs] : [])]; d.redline = Math.round(clamp(Math.min(...limits) * (el ? .92 : g('ecu', 'limit', .93)), 3000, 18000) / 100) * 100;
+  d.limitBy = limitBy; d.advance = 14 + d.redline * .72 / 1000 * 1.7 + ((rot ? 62 : d.bore) - 60) * .12 - d.boost * 7 - (d.compression - 9) * .8; return d;
 }
 
-// Cost of each assembly: raw material by the kilo plus workshop time.
-export function bill(d) {
-  const s = buildSpec(d), e = s.eng, out = {};
-  const item = (cash, mats) => ({ cash: Math.round(cash), mats });
-  const g = INTERNALS[d.internals].cost;
-  const tol = 1 + .9 * d.tolerance + 7 * d.tolerance ** 5, n = d.kind === 'rotary' ? Math.min(4, d.cylinders) : d.cylinders, volts = d.kind === 'electric' || d.motor > 0 ? d.motor * 13 * (d.kind === 'electric' ? d.engines : 1) + d.battery * 130 : 0;
-  const fuelled = d.kind === 'electric' ? 40 : d.engines * (40 + n * (d.kind === 'rotary' ? 90 : d.kind === 'two' ? 16 : 22) * g + e.cc / d.engines * .05 * g + (d.kind === 'four' ? d.valves * n * 4 : 0) + (d.boost > 0 ? 200 + d.turbo * 500 : 0)) + (d.camCurve ? 30 : 0) + (d.exhPath ? 15 : 0);
-  out.engine = item(fuelled * tol + volts * (1 + (tol - 1) * .4), { [d.kind === 'electric' ? 'steel' : BLOCKS[d.block].mat]: e.blockKg });
-  out.drive = item(30 + d.gears * 22 + d.radiator * 80 + (d.drive === 'awd' ? 300 : 0), { steel: 4 + d.gears });
-  out.chassis = item(35 + d.brakes * 90 + (d.wingF + d.wingR) * 130 + (d.frameShape ? d.frameShape.tubes.length * 4 : 0), { [FRAMES[d.frame].mat]: s.frameKg });
-  out.tyres = item((d.tyreWF * d.tyreRF + d.tyreWR * d.tyreRR) * .9 * TYRES[d.tyre].cost, {});
+// How much room each assembly takes on the kart: [across, along], in metres.
+export function footprint(m, d) {
+  const e = m === 'engine' && engineSize(d), k = Math.cbrt(Math.max(5, d.motor) / 40), c = Math.cbrt(d.battery * 2.6e-3), t = .12 + d.turbo * .15;
+  return { engine: () => [Math.max(.16, e.width * .92), e.length], turbo: () => [t, t], cooler: () => [d.icW, .1], radiator: () => [d.radW, .09], motor: () => [.1 + .2 * k, .1 + .16 * k], battery: () => [c * .9, c * 1.15], gearbox: () => [.17, .17 + d.gears * .012], seat: () => [.42, .46], ballast: () => [.1 + d.ballast * .004, .16] }[m]();
+}
+const boxesOf = (b, d) => PLACED.filter(m => has(b, m)).map(m => { const [w, l] = footprint(m, d); return { m, x: b.pos[m][0], z: b.pos[m][1] * d.wheelbase, w, l }; });
+const over = (a, b, gap = -.012) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap && Math.abs(a.z - b.z) < (a.l + b.l) / 2 + gap;
+export const deck = d => ({ x: halfWidth(d.track) + .2, z0: -.2, z1: d.wheelbase + .22 }); // the area parts may sit on
+const outside = (q, k) => Math.abs(q.x) + q.w / 2 > k.x + .012 || q.z - q.l / 2 < k.z0 - .012 || q.z + q.l / 2 > k.z1 + .012;
+// Move an assembly to the nearest free space. Without a name, it only moves what does not fit.
+export function arrange(b, only) {
+  const d = numbers(b), k = deck(d), out = { ...b, pos: { ...b.pos } }; for (const m of PLACED) out.pos[m] ||= [...HOME[m]];
+  const list = boxesOf(out, d), order = ['seat', 'engine', 'motor', 'gearbox', 'battery', 'radiator', 'turbo', 'cooler', 'ballast'], placed = []; list.sort((p, q) => (p.m === only) - (q.m === only) || order.indexOf(p.m) - order.indexOf(q.m));
+  for (const q of list) { let best = null, bd = 1e9; const bad = (x, z) => { const t = { ...q, x, z }; return outside(t, k) || placed.some(o => over(t, o, .01)); };
+    if (bad(q.x, q.z)) { for (let z = k.z0; z <= k.z1; z += .03) for (let x = -k.x; x <= k.x; x += .03) { const e = Math.hypot(x - q.x, (z - q.z) * .8); if (e < bd && !bad(x, z)) { bd = e; best = [x, z]; } } if (best) { [q.x, q.z] = best; out.pos[q.m] = [Math.round(q.x * 1000) / 1000, Math.round(q.z / d.wheelbase * 1000) / 1000]; } } placed.push(q); }
   return out;
 }
-const DRAWN = { engine: ['camCurve', 'exhPath'], drive: ['ratios'], chassis: ['frameShape'], tyres: [] };
-const KEYS = { engine: ['engine', 'breathing'], drive: ['drive'], chassis: ['chassis'], tyres: ['tyres'] };
-export function quote(from, to, stock) {
-  const a = bill(from), b = bill(to), need = { steel: 0, alloy: 0, exotic: 0 }; let cash = 0; const changed = [];
-  for (const part in KEYS) {
-    const keys = [...SLIDERS, ...CHOICES].filter(r => KEYS[part].includes(r[0])).map(r => r[1]);
-    if (keys.every(k => from[k] === to[k]) && DRAWN[part].every(k => JSON.stringify(from[k]) === JSON.stringify(to[k]))) continue;
-    changed.push(part);
-    const worth = p => p.cash + Object.entries(p.mats).reduce((t, [m, kg]) => t + kg * MATERIALS[m].price, 0);
-    cash += b[part].cash - Math.min(b[part].cash * .7, worth(a[part]) * .45);   // old part traded in
-    for (const m in b[part].mats) need[m] += b[part].mats[m];
-  }
-  const use = {}; let bought = 0;
-  for (const m in need) { use[m] = Math.min(need[m], stock[m] || 0); bought += (need[m] - use[m]) * MATERIALS[m].price; }
-  return { cash: Math.round(cash + bought), use, need, changed };
-}
 
-// Strip an engine down and measure it. Better hands measure closer; the rest of the kart stays yours.
-const ENGINE_KEYS = ['kind', 'engines', 'layout', 'cylinders', 'vAngle', 'bore', 'stroke', 'rotorCc', 'motor', 'winding', 'battery', 'compression', 'redline', 'flywheel', 'block', 'internals', 'valves', 'cam', 'throttle', 'runner', 'exhLen', 'exhDia', 'boost', 'turbo', 'lambda', 'advance', 'fuel', 'tolerance', 'camCurve', 'exhPath'];
-const EXACT = ['engines', 'cylinders', 'valves', 'motor'];
-export const stripError = done => .02 + .1 * Math.exp(-done / 4);
-export function teardown(engineOf, mine, done, rnd = Math.random) {
-  const d = { ...mine, name: `${engineOf.name.split(' ')[0]}'s engine` }, err = stripError(done); let exact = 0, read = 0;
-  for (const k of ENGINE_KEYS) { let v = engineOf[k]; const row = SLIDERS.find(r => r[1] === k); if (row && !EXACT.includes(k) && uses(engineOf, k)) { read++; if (rnd() < .25 + (1 - err / .12) * .4) exact++; else { const off = (rnd() + rnd() - 1) * err * v; v = clamp(Math.round((v + off) / row[5]) * row[5], row[3], row[4]); } } d[k] = v; }
-  const e = simulateEngine(engineOf); return { design: cleanDesign(d), exact, read, scrap: { [engineOf.kind === 'electric' ? 'steel' : BLOCKS[engineOf.block].mat]: Math.max(1, Math.round(e.blockKg * .4)) } };
+export function buildSpec(raw) {
+  const b = raw.parts ? raw : cleanDesign(raw), d = numbers(b), P = b.parts, S = (k, v) => P[k] ? lerp(P[k], SLOTS[typeOf(k)][3]) : v, boxes = boxesOf(b, d), at = Object.fromEntries(boxes.map(q => [q.m, q])), kg = m => slotsIn(b, m).reduce((t, s) => t + (P[s] ? PARTS[P[s].id].kg * LIGHT[P[s].t] : 0), 0);
+  // Air reaches a cooler from the front. Anything big in front of it blocks some of that.
+  const air = q => clamp(1 - boxes.filter(o => o !== q && o.z > q.z && o.w * o.l > .02).reduce((t, o) => { const lap = Math.min(q.x + q.w / 2, o.x + o.w / 2) - Math.max(q.x - q.w / 2, o.x - o.w / 2); return t + Math.max(0, lap) / q.w * .65; }, 0), .35, 1), far = (p, q) => p && q ? Math.max(0, Math.hypot(p.x - q.x, p.z - q.z) - (p.l + q.l) / 2) : 0;
+  const airR = at.radiator ? air(at.radiator) : 1, airC = at.cooler ? air(at.cooler) : 1, cooled = at.cooler && !missing(b, 'cooler').length; d.stat.ic = cooled ? Math.min(1.1, d.ic * S('icCore', 1) * S('icTanks', 1) * airC) : 0;
+  const pipes = at.turbo ? cooled ? far(at.turbo, at.cooler) + far(at.cooler, at.engine) : far(at.turbo, at.engine) : 0; d.stat.lag *= 1 + pipes * .7 * (cooled ? S('icHoses', 1) : 1);
+  const eng = simulateEngine(d), frameG = P.rails?.t ?? 1;
+  const stiffK = S('rails', 1) * S('braces', 1), frameKg = (d.wheelbase * 2 + d.track * 3 + 1.5) * (d.tube / 30) ** 1.6 * 1.7 * [1.12, 1, .74, .55, .34][frameG] + kg('frame'), wheelKg = 2 * (d.tyreRF * 9 + d.tyreWF * .012) * (.5 + d.tyreRF * 2.2) * .7 + 2 * (d.tyreRR * 9 + d.tyreWR * .012) * (.5 + d.tyreRR * 2.2) * .7 + kg('wheels') * .7;
+  const base = frameKg + wheelKg + kg('susp') + kg('brakes') + kg('body') * .8, own = { engine: eng.mass + kg('engine') + kg('intake') + kg('exhaust'), seat: DRIVER + kg('seat'), gearbox: kg('gearbox') + eng.peakT * .015 };
+  const load = boxes.map(q => ({ ...q, kg: own[q.m] ?? kg(q.m) })), mass = base + load.reduce((t, q) => t + q.kg, 0), sum = f => load.reduce((t, q) => t + q.kg * f(q), 0), L = d.wheelbase;
+  // Centre of gravity from where everything sits: along the kart (0 = front axle, 1 = rear axle) and across it.
+  const cgz = (base * L * .48 + sum(q => q.z)) / mass, cgx = sum(q => q.x) / mass, rearRaw = 1 - cgz / L, rear = clamp(rearRaw, .1, .92), side = cgx / (d.track / 2);
+  const stiff = (d.tube / 32) ** 3 * stiffK * [1, 1, .95, 1, 1.1][frameG], flex = clamp(stiff / ((mass / 190) * (1 + eng.peakP / 9e4) * .7) * (1.35 / L) ** .5, .4, 1);
+  const cgH = d.ride + .15 + eng.size.height * .5 * own.engine / mass + (at.motor ? .02 : 0), tyreOf = (t, k) => Object.fromEntries(['road', 'dirt', 'sand', 'grass'].map(s => [s, TYRES[t][s] * S(k, 1) * S('diff', 1) ** .5 * S('coils', 1) * (s === 'road' ? S('dampers', 1) ** .4 : S('dampers', 1))]));
+  const cda = .42 + d.track * .13 + d.radiator * .2 + d.icW * (at.cooler ? .06 : 0) + (d.wingF + d.wingR) * .2 + (d.tyreWF + d.tyreWR) * .00035 + (P.shell ? PARTS[P.shell.id].give.cda : 0) - S('floor', 0) - (P.wingR ? 0 : 0), eff = S('gears', .88) * S('sprocket', 1);
+  // The final drive is cut to suit the speed this kart can reach.
+  let vmax = 5; while (vmax < 85 && eng.peakP * eff * .97 > (.6 * cda * vmax ** 3 + .016 * mass * G * vmax)) vmax += .25;
+  const wr = d.drive === 'fwd' ? d.tyreRF : d.tyreRR, topR = (eng.kind === 'electric' ? eng.redline * .95 : Math.min(eng.redline, eng.peakPRpm * 1.06)) * Math.PI / 30 * wr / (vmax * (P.sprocket ? PARTS[P.sprocket.id].give.tall : 1)), spread = P.gears ? PARTS[P.gears.id].give.spread ** ((d.gears - 1) / (eng.kind === 'electric' ? 8 : 3.2)) : 2, ratios = Array.from({ length: d.gears }, (_, i) => d.gears === 1 ? topR : topR * spread ** (1 - i / (d.gears - 1)));
+  const problems = [], say = (text, tab) => problems.push({ text, tab });
+  if (!P.block && !P.housing) say('Your kart needs an engine or an electric motor. Start with an engine block.', 'engine');
+  else for (const m in MODULES) { const gap = missing(b, m); if (gap.length) say(`${MODULES[m].name} needs: ${gap.slice(0, 3).map(s => slotName(s).toLowerCase()).join(', ')}${gap.length > 3 ? ` and ${gap.length - 3} more` : ''}.`, m); }
+  if (!problems.length) { const k = deck(d); for (const q of boxes) { if (outside(q, k)) say(`${MODULES[q.m].name} hangs off the frame. Move it, or fit a bigger frame.`, 'layout'); for (const o of boxes) if (o.m > q.m && over(q, o)) say(`${MODULES[q.m].name} and ${MODULES[o.m].name.toLowerCase()} are in the same place.`, 'layout'); } if (eng.peakP < 1500) say('This engine barely runs. Its parts do not suit each other.', 'engine'); if (rearRaw < .1 || rearRaw > .92) say('Nearly all the weight is on one axle, so it would tip over.', 'layout'); }
+  const wide = 1.1 * (P.wingF ? S('wingF', 1) : 0), wideR = 1.5 * (P.wingR ? S('wingR', 1) : 0);
+  return {
+    build: b, design: d, eng, mass, problems, ratios, rear, side: clamp(side, -.6, .6), cgx, cgz, cgH, flex, L, track: d.track, a: L * rear, b: L * (1 - rear), load, airR, airC, pipes,
+    izz: .55 * mass * (L ** 2 + d.track ** 2) / 9 + load.reduce((t, q) => t + q.kg * ((q.z - cgz) ** 2 + (q.x - cgx) ** 2), 0), cda, downF: d.wingF * wide, downR: d.wingR * wideR,
+    brakeMu: (.35 + d.brakes * 1.2) * S('pads', 1), strength: stiff * (P.shell ? PARTS[P.shell.id].give.tough || 1.1 : 1), cool: .1 + (missing(b, 'radiator').length || !P.radCore ? 0 : 5 * d.radiator ** 1.5 * S('radCore', 1) * S('radPump', 1) * airR), fan: P.radFan ? S('radFan', 1) : 1, shift: d.gears === 1 ? 0 : S('clutch', .22), eff,
+    frameKg, engineKg: own.engine + (at.motor ? kg('motor') : 0), tyre: tyreOf(d.tyre, 'tyreR'), tyreF: tyreOf(d.tyre2, 'tyreF'),
+  };
 }
-export const enginePrice = d => { const e = simulateEngine(d); return Math.round((90 + e.peakP / 745.7 * 9) / 10) * 10; };
+export const STARTER = { ...kit(0, { block: 'single', crank: 'long', pistons: 'l', cam: 'torque', throttle: '34', runners: 'long', header: '36', pipe: 'long', flywheel: 'mid', tyreF: 'street-n', tyreR: 'street-n' }), name: 'Rusty Start' };
+export const partsOf = b => Object.values(b.parts), valueOf = b => partsOf(b).reduce((t, p) => t + priceOf(p), 0);
 
 // Road speed (m/s) at an rpm in a gear, with no wheelspin.
 export const speedIn = (spec, gear, rpm) => rpm / spec.ratios[gear] * Math.PI / 30 * (spec.design.drive === 'fwd' ? spec.design.tyreRF : spec.design.tyreRR);
-
-export const encode = d => btoa(unescape(encodeURIComponent(JSON.stringify(cleanDesign(d)))));
-export function decode(code) { try { const o = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); return o && typeof o === 'object' && 'bore' in o ? cleanDesign(o) : null; } catch { return null; } }
+const bare = b => ({ ...cleanDesign(b), parts: Object.fromEntries(Object.entries(cleanDesign(b).parts).map(([k, { u, ...p }]) => [k, p])) });
+export const encode = b => btoa(unescape(encodeURIComponent(JSON.stringify(bare(b)))));
+export function decode(code) { try { const o = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); return o && typeof o === 'object' && o.parts && typeof o.parts === 'object' ? bare(o) : null; } catch { return null; } }

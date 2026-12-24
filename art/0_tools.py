@@ -69,3 +69,5 @@ class Part:  # a named group of pieces that becomes one mesh in the kit
         o = bpy.data.objects.new(s.name, me); bpy.context.scene.collection.objects.link(o); print(s.name, len(me.polygons)); return o
 FONT = bpy.data.fonts.get('Kit') or bpy.data.fonts.load('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') if __import__('os').path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf') else None
 if FONT: FONT.name = 'Kit'
+def rounded_tri(r0, k, n=48): return [(math.cos(a) * (r0 + k * math.cos(2 * a)), math.sin(a) * (r0 + k * math.cos(2 * a))) for a in [i / n * 2 * PI for i in range(n)]]
+def slab(p, outline, z0, z1, role, bevel=.02): n = len(outline); p.mesh([(x, y, z) for z in (z0, z1) for x, y in outline], [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], role, bevel=bevel, seg=2)

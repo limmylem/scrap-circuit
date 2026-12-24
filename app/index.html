@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Scrap Circuit</title>
-<meta name="claude:search" content="Scrap Circuit is a 3D open-world go-kart racing and engine-building game. The player designs engines and karts with sliders, tests them on a dyno, then races AI rivals on city, forest, desert, mountain and island tracks to earn cash. Low-poly look with three switchable themes: sunny scrapyard, midnight city and bright toybox.">
+<meta name="claude:search" content="Scrap Circuit is a 3D open-world go-kart racing and engine-building game. The player builds engines, turbos, gearboxes and karts from separate parts with grades, decides where each one sits, tests them on a dyno, then races AI rivals on city, forest, desert, mountain and island tracks to earn cash. Low-poly look with three switchable themes: sunny scrapyard, midnight city and bright toybox.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,15 +12,16 @@
 <div id="fade"><p id="loading">Building the island…</p></div>
 
 <section id="title" class="screen" hidden>
-  <div class="mast"><h1>Scrap Circuit</h1><p>Design an engine. Bolt it to a kart. Beat everyone with it.</p>
+  <div class="mast"><h1>Scrap Circuit</h1><p>Build an engine from parts. Bolt it to a kart. Beat everyone with it.</p>
     <div class="row"><button id="play" class="go">Play</button><button id="fresh">New game</button></div></div>
   <div class="looks"><h2>Pick a look</h2><div id="looks"></div></div>
 </section>
 
 <section id="garage" class="screen" hidden>
   <div class="left panel"><nav id="tabs"></nav><div id="controls"></div></div>
-  <div class="right panel"><div id="stats"></div></div>
-  <div class="build panel"><div id="quote"></div><div class="row"><button id="undo">Undo</button><button id="revert">Revert</button><button id="test">Test it</button><button id="build" class="go">Build it</button><button id="leave" class="alt">Drive</button></div></div>
+  <div id="labels" hidden></div><button id="viewBtn" hidden>See the whole kart</button>
+  <div class="right panel"><div id="wallet"></div><div id="stats"></div></div>
+  <div class="build panel"><div id="quote"></div><div class="row"><button id="undo">Undo</button><button id="revert">Revert</button><button id="repair" hidden>Repair</button><button id="test">Test it</button><button id="build" class="go">Fit it</button><button id="leave" class="alt">Drive</button></div></div>
 </section>
 
 <section id="hud" hidden>

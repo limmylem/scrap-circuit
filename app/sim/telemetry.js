@@ -12,17 +12,17 @@ export function makeLog(race) {
   } };
   return log;
 }
-const ADVICE = {
-  sick: ['Your engine was failing', 'Lower the redline, or fit stronger rods and pistons.', 'engine'],
-  flat: ['Your battery ran flat', 'Fit a bigger battery, or a smaller motor.', 'engine'],
-  hot: ['Your engine overheated and lost power', 'Fit a bigger radiator.', 'drive'],
-  spin: ['Your driven wheels were spinning', 'Try wider or softer driven tyres, more weight over them, or a taller first gear.', 'tyres'],
-  limit: ['You were stuck at the rev limit in top gear', 'Make top gear or the final drive a smaller number.', 'drive'],
-  off: ['You were off the track', 'Brake a little sooner there, or fit grippier tyres.', 'tyres'],
-  brake: ['You spent longer on the brakes than your rival', 'Bigger brakes and grippier tyres let you brake later.', 'chassis'],
-  grip: ['You were slower through the corners', 'Try grippier tyres, a stiffer frame or a wing.', 'tyres'],
-  drag: ['You ran out of top speed', 'Add power, or cut drag with less wing, narrower tyres or a nose cone.', 'breathing'],
-  power: ['You were slower to pick up speed', 'Add power or cut weight, and check your gears keep the engine in its power band.', 'engine'],
+const ADVICE = { // what happened, what to do, and which assembly to look at
+  sick: ['Your engine was failing', 'Fit stronger rods and bearings, or a gentler engine computer.', 'engine'],
+  flat: ['Your battery ran flat', 'Fit more battery cells, or a smaller motor.', 'battery'],
+  hot: ['Your engine overheated and lost power', 'Fit a bigger radiator, and place it where nothing blocks its air.', 'radiator'],
+  spin: ['Your driven wheels were spinning', 'Try grippier or wider driven tyres, or move weight over them.', 'wheels'],
+  limit: ['You were stuck at the rev limit in top gear', 'Fit a taller final drive.', 'gearbox'],
+  off: ['You were off the track', 'Brake a little sooner there, or fit grippier tyres.', 'wheels'],
+  brake: ['You spent longer on the brakes than your rival', 'Bigger discs, better pads and grippier tyres let you brake later.', 'brakes'],
+  grip: ['You were slower through the corners', 'Try grippier tyres, a better balance of weight, or a wing.', 'wheels'],
+  drag: ['You ran out of top speed', 'Add power, or cut drag with smaller wings, narrower tyres or a nose cone.', 'body'],
+  power: ['You were slower to pick up speed', 'Add power or cut weight. Better grades of most engine parts do both.', 'engine'],
 };
 export function analyse(race, log) {
   const me = race.racers.find(r => r.me), T = log.times, mt = T.get(me), rival = race.order().find(r => !r.me), rt = T.get(rival), N = Math.min(mt.length, rt.length, log.mine.length) - 1, w = Math.max(8, Math.round(N * .08));

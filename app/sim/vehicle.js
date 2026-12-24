@@ -25,9 +25,9 @@ export function step(s, input, spec, world, dt = DT) {
   s.steer += clamp(clamp(input.steer, -1, 1) * maxSteer - s.steer, -2.6 * dt, 2.6 * dt);
 
   // Tyre grip for this ground, chassis and setup.
-  const rough = ROUGH[surf], base = spec.tyre[surf] * (.9 + .1 * spec.flex) * (1 - rough * d.spring * .16) * (rough ? 1 : .93 + .07 * d.spring) * (1 - rough * clamp(.16 - d.ride, 0, .12) * 1.6);
-  const roll = 1 - clamp(spec.cgH / spec.track * Math.abs(s.ay) / G * .22, 0, .25);
-  const muF = base * roll * (.9 + (d.tyreWF - 70) / 270 * .28), muR = base * roll * (.9 + (d.tyreWR - 70) / 330 * .32);
+  const rough = ROUGH[surf], base = (.9 + .1 * spec.flex) * (1 - rough * d.spring * .16) * (rough ? 1 : .93 + .07 * d.spring) * (1 - rough * clamp(.16 - d.ride, 0, .12) * 1.6);
+  const roll = 1 - clamp(spec.cgH / spec.track * Math.abs(s.ay) / G * .22 + Math.max(0, -spec.side * Math.sign(s.ay)) * .55 * Math.min(1, Math.abs(s.ay) / 4), 0, .4); // a kart heavier on one side corners worse the other way
+  const muF = base * spec.tyreF[surf] * roll * (.9 + (d.tyreWF - 70) / 270 * .28), muR = base * spec.tyre[surf] * roll * (.9 + (d.tyreWR - 70) / 330 * .32);
   const q = .6 * s.u * s.u, tr = mass * s.ax * spec.cgH / spec.L;
   let Nf = Math.max(0, mass * G * (1 - spec.rear) - tr + q * spec.downF), Nr = Math.max(0, mass * G * spec.rear + tr + q * spec.downR);
   if (s.air) Nf = Nr = 0;
@@ -38,12 +38,12 @@ export function step(s, input, spec, world, dt = DT) {
   const roadRpm = Math.abs(s.u) / wr * 30 / Math.PI, wheelRpm = roadRpm * (1 + s.slip);
   let ratio = spec.ratios[s.gear];
   if (input.manual) {
-    if (input.up && s.gear < spec.ratios.length - 1) { s.gear++; s.shift = .12; }
-    if (input.down && s.gear > 0) { s.gear--; s.shift = .1; }
+    if (input.up && s.gear < spec.ratios.length - 1) { s.gear++; s.shift = spec.shift * .7; }
+    if (input.down && s.gear > 0) { s.gear--; s.shift = spec.shift * .6; }
   } else if (!s.shift && !s.air) {
     const at = g => torqueAt(eng, Math.min(roadRpm * spec.ratios[g], eng.redline), s.spool, s.charge) * spec.ratios[g] * (roadRpm * spec.ratios[g] > eng.redline ? .01 : 1);
-    if (s.gear < spec.ratios.length - 1 && (roadRpm * ratio > eng.redline * .985 || at(s.gear + 1) > at(s.gear) * 1.05)) { s.gear++; s.shift = .18; }
-    else if (s.gear > 0 && roadRpm * spec.ratios[s.gear - 1] < eng.redline * .93 && at(s.gear - 1) > at(s.gear) * 1.12) { s.gear--; s.shift = .14; }
+    if (s.gear < spec.ratios.length - 1 && (roadRpm * ratio > eng.redline * .985 || at(s.gear + 1) > at(s.gear) * 1.05)) { s.gear++; s.shift = spec.shift; }
+    else if (s.gear > 0 && roadRpm * spec.ratios[s.gear - 1] < eng.redline * .93 && at(s.gear - 1) > at(s.gear) * 1.12) { s.gear--; s.shift = spec.shift * .8; }
   }
   ratio = spec.ratios[s.gear];
 
@@ -58,7 +58,7 @@ export function step(s, input, spec, world, dt = DT) {
   s.spool += (clamp(gas * 1.1, 0, 1) - s.spool) * Math.min(1, dt / Math.max(.02, eng.lag));
   const hot = clamp((s.temp - 112) / 30, 0, 1), sick = s.health <= 0 ? 0 : s.health < .3 ? .55 + s.health * 1.5 : 1;
   const cut = roadRpm * ratio > eng.redline * 1.01 ? 0 : 1;
-  let drive = torqueAt(eng, s.rpm, s.spool, s.charge) * gas * ratio * .9 / wr * cut * sick * (1 - hot * .55) * (s.shift ? .1 : 1);
+  let drive = torqueAt(eng, s.rpm, s.spool, s.charge) * gas * ratio * spec.eff / wr * cut * sick * (1 - hot * .55) * (s.shift ? .1 : 1);
   if (!s.gear || gas < .05) drive -= gas < .05 && s.u > 1 ? (8 + (eng.kind === 'electric' ? 12 : eng.cc * .02)) * ratio * s.rpm / eng.redline : 0;
   if (reversing) drive = -Math.min(Math.abs(drive), mass * 3) * (s.u > -6 ? 1 : 0);
   if (s.health <= 0 && gas) drive = (reversing ? -1 : 1) * mass * .8 * (Math.abs(s.u) < 4 ? 1 : 0); // limp home by hand
@@ -88,7 +88,7 @@ export function step(s, input, spec, world, dt = DT) {
   s.ax += ((Fxf + Fxr) / mass - s.ax) * Math.min(1, dt * 9); s.ay += ((Fyf + Fyr) / mass - s.ay) * Math.min(1, dt * 9);
   const u0 = s.u;
   s.u += (ax + s.v * s.r) * dt; s.v += (ay - u0 * s.r) * dt;
-  s.r += (spec.a * (Fyf * cs + Fxf * ss) - spec.b * Fyr) / spec.izz * dt;
+  s.r += (spec.a * (Fyf * cs + Fxf * ss) - spec.b * Fyr + (Fxf + Fxr) * spec.cgx * .5) / spec.izz * dt; // off-centre weight pulls to its side
   if (!s.air) { s.r *= 1 - .9 * dt; if (speed < 1.2) { s.v *= 1 - 6 * dt; s.r *= 1 - 5 * dt; if (!gas && Math.abs(slopeF) < .1) s.u *= 1 - 3 * dt; } }
   s.heading += s.r * dt;
   const s2 = Math.sin(s.heading), c2 = Math.cos(s.heading);
@@ -110,7 +110,7 @@ export function step(s, input, spec, world, dt = DT) {
     const spent = Math.max(0, torqueAt(eng, s.rpm, s.spool, s.charge) * gas * w - fuelKw) * 1000 * (cut ? 1 : .1), back = gas < .05 && s.u > 2 ? Math.min(eng.watts * .7, mass * s.u * (.8 + input.brake * 5)) * .65 : 0;
     s.charge = clamp(s.charge + (back - spent / .92) * dt / eng.capacity + (gas < .05 && speed < 1 ? .004 * dt : 0), 0, 1);
   }
-  s.temp += (kw * .55 - spec.cool * (.35 + speed / 28) * (s.temp > 80 ? s.temp - amb : (s.temp - amb) * .15) / 9) * dt / (4 + eng.mass * .3);
+  s.temp += (kw * .55 - spec.cool * (.35 * spec.fan + speed / 28) * (s.temp > 80 ? s.temp - amb : (s.temp - amb) * .15) / 9) * dt / (4 + spec.engineKg * .3);
   if (s.health > 0) s.health = Math.max(0, s.health - (eng.wear * loadF ** 2 + (s.temp > 118 ? (s.temp - 118) * .0004 : 0)) * dt);
   return s;
 }
@@ -123,6 +123,6 @@ export function bench(spec) {
     if (t60 === null && s.u > 60 / 3.6) t60 = t;
     if (s.u > top + .0008) { top = s.u; still = 0; } else if ((still += DT) > 1.2) break;
   }
-  const v = Math.min(20, top), mu = spec.tyre.road * (.9 + .1 * spec.flex);
-  return { t60, top: top * 3.6, corner: mu * (1 + .6 * v * v * (spec.downF + spec.downR) / (spec.mass * G)) };
+  const v = Math.min(20, top), mu = (spec.tyre.road + spec.tyreF.road) / 2 * (.9 + .1 * spec.flex) * (.93 + .07 * spec.design.spring) * (1 - Math.abs(spec.side) * .3);
+  return { t60, top: top * 3.6, corner: mu * (1 - .5 * Math.max(0, Math.abs(spec.rear - .55) - .07)) * (1 + .6 * v * v * (spec.downF + spec.downR) / (spec.mass * G)) };
 }

@@ -1,5 +1,5 @@
 // Race events, rival karts and the AI that drives them. Rivals obey the same physics as you.
-import { STARTER, buildSpec, cleanDesign } from './kart.js';
+import { kit, buildSpec } from './kart.js';
 import { step, newState, DT } from './vehicle.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), G = 9.81;
 
@@ -15,27 +15,28 @@ export const TESTS = { test: 'Tarmac', forest: 'Dirt', desert: 'Sand' };
 export const testEvent = road => ({ id: 'test', test: true, name: 'Test track', road, laps: 1e6, ground: TESTS[road] });
 export const TIERS = [
   { name: 'Rookie', pay: [350, 220, 140, 80, 50], skill: .8 },
-  { name: 'Pro',    pay: [1200, 750, 450, 250, 150], skill: .9 },
-  { name: 'Legend', pay: [4000, 2400, 1400, 800, 500], skill: .97 },
+  { name: 'Pro',    pay: [1200, 750, 450, 250, 150], skill: .87 },
+  { name: 'Legend', pay: [4000, 2400, 1400, 800, 500], skill: .93 },
 ];
 const NAMES = ['Dot Pickering', 'Marlo Vance', 'Big Tuesday', 'Ines Okoro', 'Socket Joe', 'Priya Nand', 'Clutch Kowalski', 'The Vicar', 'Wren Halloran', 'Gus Bolt'];
 const PAINTS = ['#2f7fb8', '#e9b13a', '#4b9b62', '#b84f8a', '#efe6d2', '#3d3f52', '#e2773a', '#7b5bb0'];
-const TYRE = { city: 'street', climb: 'street', ring: 'street', forest: 'knobby', desert: 'paddle' };
 
+// Rivals drive karts made of the same parts you can own, so anything that beats you is something you can win.
+const RIVAL = [
+  [{ block: 'single', pistons: 'l', crank: 'long' }, { block: 'single', pistons: 'l+1', cam: 'torque' }, { block: 'single', pistons: 'xl', crank: 'mid', header: '36' }, { block: 'single', pistons: 'l', crank: 'long', bearings: 'set+1', shell: 'nose' }],
+  [{ block: 'twin', pistons: 'l', cam: 'sport', head: 'v4', throttle: '44', header: '46' }, { block: 'four', pistons: 's', cam: 'sport', head: 'v4', throttle: '56', runners: 'short', rails: 'long' }, { block: 'two2', pistons: 'm', throttle: '56', pipe: 'chamL', reeds: 'mid', runners: 'mid' }, { housing: 'm', cells: '2' }],
+  [{ block: 'v8', pistons: 'm', crank: 'short', cam: 'race', head: 'v4', throttle: '92', runners: 'short', pipe: 'short', header: '46', rails: 'long' }, { block: 'rot3', rotors: 'm', throttle: '92', header: '58', pipe: 'short', runners: 'short', ports: 'bridge' }, { housing: 'l', cells: '4', gbox: '4', rails: 'long' }, { block: 'four', pistons: 'm', cam: 'sport', head: 'v4', throttle: '70', fuel: 'ethanol', comp: 'm', gate: 'mid', icCore: 'm', header: '46', rails: 'long' }],
+];
+const GROUND = { city: ['street', 'street'], climb: ['street', 'street'], ring: ['street', 'street'], forest: ['knobby', 'rally'], desert: ['paddle', 'dune'] };
 export function rivals(eventId, tier, seed = 1) {
   return [0, 1, 2, 3].map(i => {
-    const k = 1 + (i - 1.5) * .07, ground = tier === 2 && TYRE[eventId] === 'street' ? 'slick' : TYRE[eventId], soft = ground === 'knobby' || ground === 'paddle';
-    const base = tier === 0 ? { bore: 84 * k, stroke: 66, throttle: 28, tyre: i > 1 || soft ? ground : 'street' }
-      : tier === 1 ? { cylinders: 2 + (i % 3), bore: 64 * k, stroke: 56, redline: 8400, compression: 10.5, cam: 256, throttle: 38 + i * 3, runner: 280, exhLen: 600, exhDia: 34, advance: 26, valves: 4, internals: 'forged', flywheel: 2.2, gears: 5, tyre: ground, tyreWF: 170, tyreWR: 220, radiator: .45, brakes: .6, tube: 36 }
-      : { layout: ['v', 'inline', 'flat', 'v'][i], cylinders: [8, 6, 6, 12][i], vAngle: i === 3 ? 60 : 90, bore: [60, 62, 60, 48][i] * k, stroke: 48, redline: 10500, compression: 11, cam: 275, throttle: 66, runner: 220, exhLen: 500, exhDia: 34, advance: 29, valves: 4, internals: 'forged', block: 'alloy', flywheel: 2, gears: 6, tyre: ground, tyreWF: 220, tyreWR: 300, radiator: .75, brakes: .9, tube: 44, wheelbase: 1.75, track: 1.45, wingF: .5, wingR: .5, drive: soft ? 'awd' : 'rwd' };
-    // A few rivals run something unusual, which is worth beating for the parts.
-    if (tier === 1 && i === 2) Object.assign(base, { kind: 'two', cylinders: 2, bore: 67, stroke: 56, redline: 9400, compression: 9.5, cam: 268, throttle: 54, runner: 240, exhLen: 480, exhDia: 36, advance: 25, flywheel: 1.5 });
-    if (tier === 2 && i === 1) Object.assign(base, { kind: 'rotary', cylinders: 3, rotorCc: 330, redline: 9800, compression: 9.5, cam: 275, throttle: 90, runner: 210, exhLen: 470, exhDia: 56, advance: 28, radiator: 1 });
-    if (tier === 2 && i === 2) Object.assign(base, { kind: 'electric', motor: 105, battery: 6, redline: 14500, winding: .45, gears: 3, radiator: .3 });
-    const top = [34, 50, 68][tier] * (eventId === 'climb' ? .75 : soft ? .82 : eventId === 'ring' ? 1.06 : .95); // target top speed, m/s
-    const d = cleanDesign({ ...STARTER, ...base, spring: soft ? .25 : .65, ride: soft ? .2 : .1, tyreRR: ground === 'paddle' ? .24 : .19, body: ['nose', 'tub', 'bare', 'cage'][i], paint: PAINTS[(i * 3 + seed) % 8], trim: PAINTS[(i + seed + 4) % 8], name: NAMES[(i * 3 + seed) % 10] });
-    d.first = 2.6; d.top = tier ? .85 : 1; d.final = d.redline / 60 * 2 * Math.PI * d.tyreRR / top / d.top;
-    return { name: d.name, design: d, spec: buildSpec(d), skill: TIERS[tier].skill + (i - 1.5) * .025, lane: (i - 1.5) * 1.6 };
+    const [g, coil] = GROUND[eventId], soft = g !== 'street', tyre = tier === 2 && !soft ? 'slick' : g, grade = [0, 1, 3][tier], n = (i * 3 + seed) % 10;
+    const common = tier === 0 ? { tyreR: g + '-n+1', tyreF: g + '-n', coils: soft ? coil + '+1' : 'street', rods: 'rod+1', springs: 'spring+1' }
+      : tier === 1 ? { fuel: 'inject', gbox: '5', radCore: 'm', tyreR: g + '-m+2', tyreF: g + '-m', coils: soft ? coil : 'low', discs: 'm', shell: ['nose', 'tub', 'nose', 'cage'][i], springs: 'spring+2', rods: 'rod+2' }
+      : { fuel: 'inject', gbox: '6', radCore: 'xl', tyreR: tyre + '-w', tyreF: tyre + '-m', coils: soft ? coil : 'low', discs: 'l', shell: ['nose', 'nose', 'tub', 'nose'][i], axles: 'wide', braces: 'heavy', wingF: 's', wingR: 's', rimF: 'm', chain: soft ? 'all' : 'rear' };
+    if (soft) common.rimR = 'l'; const own = RIVAL[tier][i], all = { ...common, ...own }; if (!own.block) { delete all.fuel; delete all.springs; delete all.rods; } if (own.block?.startsWith('two') || own.block?.startsWith('rot')) delete all.springs; if (own.block?.startsWith('rot')) delete all.rods; if (eventId === 'climb') all.sprocket = 'short';
+    const design = kit(grade, all, { name: NAMES[n], paint: PAINTS[(i * 3 + seed) % 8], trim: PAINTS[(i + seed + 4) % 8] });
+    return { name: design.name, design, spec: buildSpec(design), skill: TIERS[tier].skill + (i - 1.5) * .025, lane: (i - 1.5) * 1.6 };
   });
 }
 
@@ -73,11 +74,11 @@ export function makeRace(terrain, event, tier, entrants) {
       const tx = p.x + Math.cos(h) * lane, tz = p.z - Math.sin(h) * lane;
       let e = Math.atan2(tx - s.x, tz - s.z) - s.heading; e = Math.atan2(Math.sin(e), Math.cos(e));
       c.steer = clamp(e * 2.6 - s.r * .12, -1, 1);
-      const mu = r.spec.tyre[path.surf] * .82 * r.skill, brk = Math.min(mu, r.spec.brakeMu) * G * .55;
+      const mu = Math.min(r.spec.tyre[path.surf], r.spec.tyreF[path.surf]) * .82 * r.skill, brk = Math.min(mu, r.spec.brakeMu) * G * .55;
       let v = 90; const far = Math.min(60, 6 + s.u * s.u / (2 * brk) / 4);
       for (let k = 0; k < far; k++) { const q = Math.max(.0015, curve[wrap(r.prog + k)]), vc2 = mu * G / q; v = Math.min(v, Math.sqrt(vc2 + 2 * brk * k * 4)); }
       if (r.done) v = 8;
-      c.throttle = s.u < v ? clamp((v - s.u) * .6, 0, 1) * (Math.abs(e) > .7 ? .4 : 1) : 0; c.brake = s.u > v + 1 ? clamp((s.u - v) * .3, 0, 1) : 0;
+      c.throttle = s.u < v ? clamp((v - s.u) * .6, 0, 1) * (Math.abs(e) > .7 ? .4 : 1) * (s.slip > .22 ? .35 : 1) : 0; c.brake = s.u > v + 1 ? clamp((s.u - v) * .3, 0, 1) : 0;
       r.stuck = s.u < 1.5 && !r.done ? r.stuck + dt : 0;
       if (r.stuck > 3 || terrain.roadDist(s.x, s.z) > 18) race.reset(r);
       return c;

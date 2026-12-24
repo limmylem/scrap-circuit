@@ -1,10 +1,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { Hub } from '../server/rooms.js'; import { serve } from '../server/server.js'; import WebSocket from 'ws';
-import { VERSION, HZ, GO, Predictor, netRace, pack, unpack, snapshot, restore, tickRace } from '../app/sim/netplay.js'; import { STARTER, buildSpec } from '../app/sim/kart.js'; import { rng } from '../app/sim/terrain.js';
+import { VERSION, HZ, GO, Predictor, netRace, pack, unpack, snapshot, restore, tickRace } from '../app/sim/netplay.js'; import { STARTER, buildSpec, cleanDesign, kit } from '../app/sim/kart.js'; import { rng } from '../app/sim/terrain.js';
 const say = m => JSON.stringify({ v: VERSION, ...m }), hub = new Hub();
 
 // A pretend internet in pretend time: every message is late, some much later (a lost packet has to be sent again), and order is kept.
-export function world({ delay = 0, jitter = 0, loss = 0, seed = 7, h = hub } = {}) {
+export const other = i => cleanDesign({ ...STARTER, parts: { ...STARTER.parts, flywheel: { id: 'flywheel.' + ['light', 'mid', 'heavy'][i % 3], t: 0, q: i / 10 }, pistons: { ...STARTER.parts.pistons, q: .3 + i / 20 } } });
+function world({ delay = 0, jitter = 0, loss = 0, seed = 7, h = hub } = {}) {
   const R = rng(seed), W = { now: 1000, mail: [], people: [], h };
   const link = deliver => { let last = 0; return d => { let t = W.now + delay + R() * jitter; while (R() < loss) t += delay * 2 + .05; last = t = Math.max(last, t); W.mail.push([t, () => deliver(typeof d === 'string' ? d : d.slice())]); }; };
   W.person = (name, design = STARTER) => {
@@ -18,14 +19,14 @@ export function world({ delay = 0, jitter = 0, loss = 0, seed = 7, h = hub } = {
     p.play = () => { const s = p.sim; if (!s || !p.on) return; const r = s.me, c = r.done || s.race.t < GO ? { throttle: 0, brake: 0, steer: 0 } : s.race.drive({ ...r, s: r.s, ctl: {}, stuck: 0, skill: p.skill || .8 }, 1 / HZ); const m = s.advance(W.now, () => c); if (m) p.up(m); };
     W.people.push(p); return p; };
   W.run = (secs, until = () => false) => { for (const end = W.now + secs; W.now < end && !until();) { W.now += 1 / 60; W.mail.sort((a, b) => a[0] - b[0]); while (W.mail.length && W.mail[0][0] <= W.now) W.mail.shift()[1](); h.update(W.now); for (const p of W.people) p.play(); } };
-  W.gather = (n, set = {}) => { const a = W.person('P0'); a.dial(say({ t: 'create', name: 'P0', design: STARTER })); W.run(3, () => a.code); for (let i = 1; i < n; i++) W.person('P' + i).dial(say({ t: 'join', code: a.code, name: 'P' + i, design: { ...STARTER, bore: 80 + i } })); W.run(3, () => W.people.every(p => p.code)); a.send({ t: 'set', event: 'city', tier: 0, laps: 1, bots: 0, ...set }); for (const p of W.people) p !== a && p.send({ t: 'ready', on: true }); W.run(3, () => a.room.players.slice(1).every(p => p.ready) && a.room.set.event === (set.event || 'city')); a.send({ t: 'start' }); W.run(3, () => W.people.every(p => p.sim)); return a; };
+  W.gather = (n, set = {}) => { const a = W.person('P0'); a.dial(say({ t: 'create', name: 'P0', design: STARTER })); W.run(3, () => a.code); for (let i = 1; i < n; i++) W.person('P' + i).dial(say({ t: 'join', code: a.code, name: 'P' + i, design: other(i) })); W.run(3, () => W.people.every(p => p.code)); a.send({ t: 'set', event: 'city', tier: 0, laps: 1, bots: 0, ...set }); for (const p of W.people) p !== a && p.send({ t: 'ready', on: true }); W.run(3, () => a.room.players.slice(1).every(p => p.ready) && a.room.set.event === (set.event || 'city')); a.send({ t: 'start' }); W.run(3, () => W.people.every(p => p.sim)); return a; };
   return W;
 }
 const agree = W => { const r = JSON.stringify(W.people[0].result.rows); for (const p of W.people) assert.equal(JSON.stringify(p.result.rows), r); };
 const pct = (a, q) => [...a].sort((x, y) => x - y)[Math.floor(a.length * q)] || 0;
 
 test('a race sent through the network packing comes back the same', () => {
-  const mk = () => netRace(hub.ter, 'city', 1, 1, [0, 1, 2, 3].map(i => ({ name: 'k' + i, spec: buildSpec({ ...STARTER, bore: 80 + i }), skill: .8, lane: i - 1.5 }))), a = mk(), b = mk(); for (const r of a.racers) r.auto = true;
+  const mk = () => netRace(hub.ter, 'city', 1, 1, [0, 1, 2, 3].map(i => ({ name: 'k' + i, spec: buildSpec(other(i)), skill: .8, lane: i - 1.5 }))), a = mk(), b = mk(); for (const r of a.racers) r.auto = true;
   for (let i = 0; i < GO + 1200; i++) tickRace(a, hub.ter, hub.near); restore(b, snapshot(a)); for (let i = 0; i < 60; i++) { tickRace(a, hub.ter, hub.near); tickRace(b, hub.ter, hub.near); }
   a.racers.forEach((r, i) => assert.ok(Math.hypot(r.s.x - b.racers[i].s.x, r.s.z - b.racers[i].s.z) < .01)); for (const i of [{ throttle: 1, brake: .5, steer: -1, up: 1 }, { throttle: NaN, brake: 9, steer: 'x', hand: 1 }]) assert.deepEqual(unpack(pack(i)), unpack(pack(unpack(pack(i)))));
 });
@@ -40,12 +41,12 @@ test('a dropped player keeps their place and can come back', () => {
 });
 test('leaving hands the room to someone else, and empty rooms close', () => { const W = world(), a = W.gather(2); W.run(6); a.send({ t: 'leave' }); W.run(1); const b = W.people[1]; assert.equal(b.room.host, b.id); a.conn = null; b.drop(); W.run(62); assert.equal(hub.rooms.has(b.code), false); });
 test('class limits keep big engines out', () => {
-  const W = world(), a = W.person('Al'); a.dial(say({ t: 'create', name: 'Al', design: { ...STARTER, cylinders: 4, redline: 8000, throttle: 45 } })); W.run(1); a.send({ t: 'set', tier: 0, bots: 2 }); a.send({ t: 'start' }); W.run(1); assert.match(a.errors[0], /Rookie allows 15/); assert.equal(a.room.phase, 'lobby'); a.send({ t: 'set', tier: 2 }); a.send({ t: 'start' }); W.run(1); assert.equal(a.room.phase, 'race'); a.send({ t: 'leave' }); W.run(1);
+  const W = world(), a = W.person('Al'); a.dial(say({ t: 'create', name: 'Al', design: kit(3, { block: 'four', pistons: 'm', head: 'v4', cam: 'sport', throttle: '56', fuel: 'inject', rails: 'long', radCore: 'm' }) })); W.run(1); a.send({ t: 'set', tier: 0, bots: 2 }); a.send({ t: 'start' }); W.run(1); assert.match(a.errors[0], /Rookie allows 15/); assert.equal(a.room.phase, 'lobby'); a.send({ t: 'set', tier: 2 }); a.send({ t: 'start' }); W.run(1); assert.equal(a.room.phase, 'race'); a.send({ t: 'leave' }); W.run(1);
 });
 test('nonsense and cheating get nowhere', () => {
   const h = hub, out = [], c = { send: d => out.push(d) }; for (const m of ['', '{', 'null', '[]', '{"t":"create"}', say({ t: 'join', code: { a: 1 } }), say({ t: 'rejoin', code: 'AAAAA', token: null }), say({ t: 'start' }), new Uint8Array(0), new Uint8Array([1, 2, 3])]) h.message(c, m, 1); assert.equal(c.room, undefined);
-  h.message(c, say({ t: 'create', name: '<img src=x>\u0000' + 'x'.repeat(99), design: { bore: 1e9, name: {} } }), 1); const r = c.room; assert.ok(c.player.name.length <= 16 && !/[<>]/.test(c.player.name)); assert.ok(c.player.design.bore <= 200);
-  for (const m of [{ t: 'set', event: '__proto__', tier: 99, laps: -4, bots: 1e9 }, { t: 'set', event: 'ring', tier: 'a', bots: 1.5 }]) h.message(c, say(m), 1); assert.deepEqual(r.set, { event: 'ring', tier: 2, laps: 1, bots: 4 }); h.message(c, say({ t: 'start' }), 1);
+  h.message(c, say({ t: 'create', name: '<img src=x>\u0000' + 'x'.repeat(99), design: { parts: { block: { id: 'nope' }, seat: { id: 'seat.seat', t: 1e9 } }, name: {} } }), 1); const r = c.room; assert.ok(c.player.name.length <= 16 && !/[<>]/.test(c.player.name)); assert.equal(c.player.design.parts.seat.t, 4); assert.ok(!c.player.design.parts.block);
+  for (const m of [{ t: 'set', event: '__proto__', tier: 99, laps: -4, bots: 1e9 }, { t: 'set', event: 'ring', tier: 'a', bots: 1.5 }]) h.message(c, say(m), 1); assert.deepEqual(r.set, { event: 'ring', tier: 2, laps: 1, bots: 4 }); h.message(c, say({ t: 'start' }), 1); assert.equal(r.phase, 'lobby', 'half a kart cannot race'); h.message(c, say({ t: 'kart', name: 'A', design: STARTER }), 1); h.message(c, say({ t: 'start' }), 1);
   const big = new Uint8Array(5 + 240 * 4).fill(255); for (const t of [0, 1e6, 4294967295]) { big[0] = 1; new DataView(big.buffer).setUint32(1, t, true); h.message(c, big, 1); } assert.ok(c.player.queue.size <= 240); h.message(c, say({ t: 'result', rows: [] }), 1); assert.equal(r.phase, 'race'); h.message(c, say({ t: 'leave' }), 1);
   const d = { send: x => out.push(x) }; out.length = 0; h.message(d, JSON.stringify({ t: 'create', v: 999 }), 1); assert.match(out[0], /different versions/);
 });
